@@ -1,0 +1,150 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+    'Helvetica Neue', 'Segoe UI', sans-serif;
+
+  --color-bg: #0a0a0e;
+  --color-surface: #131318;
+  --color-surface-2: #1b1b21;
+  --color-surface-3: #26262e;
+  --color-line: rgba(255, 255, 255, 0.07);
+  --color-line-strong: rgba(255, 255, 255, 0.14);
+  --color-ink: #e9e9ef;
+  --color-ink-2: #9c9ca9;
+  --color-ink-3: #64646f;
+  --color-accent: #9a79f2;
+  --color-accent-strong: #a689f4;
+  --color-accent-soft: rgba(154, 121, 242, 0.15);
+
+  --color-p-urgent: #f87171;
+  --color-p-high: #fb923c;
+  --color-p-medium: #fbbf24;
+  --color-p-low: #94a3b8;
+
+  --radius-widget: 14px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  cursor: default;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  user-select: text;
+  cursor: text;
+}
+
+button {
+  user-select: none;
+}
+
+/* Drag regions */
+.app-drag {
+  -webkit-app-region: drag;
+}
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Thin scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Subtle fade-in for views */
+@keyframes cf-fade {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.cf-fade {
+  animation: cf-fade 0.16s ease-out;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Checkbox completion animation */
+@keyframes cf-check-pop {
+  0% {
+    transform: scale(0.3);
+  }
+  55% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes cf-check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes cf-ring {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.cf-check-pop {
+  animation: cf-check-pop 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.35);
+}
+.cf-check-draw {
+  stroke-dasharray: 24;
+  animation: cf-check-draw 0.26s cubic-bezier(0.65, 0, 0.35, 1) 0.03s both;
+}
+.cf-ring {
+  border: 2px solid var(--cf-tone, var(--color-accent));
+  animation: cf-ring 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}

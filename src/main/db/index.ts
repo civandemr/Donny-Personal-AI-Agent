@@ -1,0 +1,224 @@
+import { DatabaseSync } from 'node:sqlite'
+import fs from 'node:fs'
+import path from 'node:path'
+
+let db: DatabaseSync | null = null
+
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    applied_at TEXT NOT NULL
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS courses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '#818cf8',
+    instructor TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    completed INTEGER NOT NULL DEFAULT 0,
+    priority TEXT NOT NULL DEFAULT 'medium',
+    category TEXT NOT NULL DEFAULT 'personal',
+    course_id INTEGER REFERENCES courses(id) ON DELETE SET NULL,
+    due_date TEXT,
+    created_at TEXT NOT NULL,
+    completed_at TEXT
+  );
+  `,
+  `
+  CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date);
+  CREATE INDEX IF NOT EXISTS idx_tasks_course_id ON tasks(course_id);
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS preferences (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
+  `
+  ALTER TABLE tasks ADD COLUMN due_time TEXT;
+  `,
+  `
+  ALTER TABLE tasks ADD COLUMN external_id TEXT;
+  ALTER TABLE tasks ADD COLUMN external_source TEXT;
+  ALTER TABLE tasks ADD COLUMN external_url TEXT;
+  CREATE INDEX IF NOT EXISTS idx_tasks_external ON tasks(external_source, external_id);
+  CREATE TABLE IF NOT EXISTS integrations (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    source_label TEXT NOT NULL DEFAULT '',
+    feed_url_enc TEXT NOT NULL DEFAULT '',
+    connected_at TEXT,
+    last_sync_at TEXT,
+    last_sync_error TEXT,
+    last_sync_count INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT OR IGNORE INTO integrations (id, source_label, feed_url_enc, last_sync_count) VALUES (1, '', '', 0);
+  `,
+  `
+  ALTER TABLE integrations ADD COLUMN feed_name TEXT NOT NULL DEFAULT '';
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS feeds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
+    url_enc TEXT NOT NULL DEFAULT '',
+    feed_name TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_sync_at TEXT,
+    last_sync_error TEXT,
+    last_sync_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_feeds_course ON feeds(course_id);
+  ALTER TABLE tasks ADD COLUMN feed_id INTEGER;
+  ALTER TABLE tasks ADD COLUMN recurrence_id TEXT;
+  CREATE INDEX IF NOT EXISTS idx_tasks_feed ON tasks(feed_id, external_id, recurrence_id);
+  INSERT INTO feeds (course_id, url_enc, feed_name, enabled, created_at)
+    SELECT NULL, feed_url_enc, COALESCE(NULLIF(feed_name, ''), 'Brightspace calendar'), 1, COALESCE(connected_at, '2026-01-01T00:00:00.000Z')
+    FROM integrations WHERE id = 1 AND feed_url_enc IS NOT NULL AND feed_url_enc <> '';
+  UPDATE integrations SET feed_url_enc = '', feed_name = '', last_sync_at = NULL, last_sync_error = NULL, last_sync_count = 0 WHERE id = 1;
+  `,
+  `
+  ALTER TABLE courses ADD COLUMN brightspace_url TEXT NOT NULL DEFAULT '';
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS ai_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    api_key_enc TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT 'deepseek-flash',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    consent INTEGER NOT NULL DEFAULT 0,
+    max_output_tokens INTEGER NOT NULL DEFAULT 1024,
+    monthly_budget_usd REAL NOT NULL DEFAULT 0,
+    price_in_per_mtok REAL NOT NULL DEFAULT 0.28,
+    price_out_per_mtok REAL NOT NULL DEFAULT 1.10,
+    updated_at TEXT NOT NULL
+  );
+  INSERT OR IGNORE INTO ai_config (id, updated_at) VALUES (1, '2026-01-01T00:00:00.000Z');
+  CREATE TABLE IF NOT EXISTS conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL DEFAULT 'New conversation',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
+  CREATE TABLE IF NOT EXISTS ai_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER,
+    model TEXT NOT NULL DEFAULT '',
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage(created_at);
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS shortcuts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL DEFAULT '',
+    icon_key TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO shortcuts (name, url, icon_key, sort_order, created_at) VALUES
+    ('Brightspace', '', 'brightspace', 0, '2026-01-01T00:00:00.000Z'),
+    ('GitHub', 'https://github.com/', 'github', 1, '2026-01-01T00:00:00.000Z');
+  `
+]
+
+const SEED_COURSES: { name: string; code: string; color: string }[] = [
+  { name: 'Information Systems Senior Project', code: 'CS 485', color: '#818cf8' },
+  { name: 'Introduction to Machine Learning', code: 'CS 436', color: '#38bdf8' },
+  { name: 'Software Engineering Project Management', code: 'CS 402', color: '#34d399' },
+  { name: 'Independent Study', code: 'CS 397', color: '#fbbf24' },
+  { name: 'Music Cultures: Western Classical', code: 'MUS 110', color: '#fb7185' }
+]
+
+function migrate(database: DatabaseSync): void {
+  database.exec('PRAGMA foreign_keys = ON;')
+  const applied = new Set<number>()
+  try {
+    const rows = database.prepare('SELECT version FROM schema_migrations').all() as unknown as {
+      version: number
+    }[]
+    for (const row of rows) applied.add(row.version)
+  } catch {
+    database.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);')
+  }
+
+  const insertMigration = database.prepare(
+    'INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)'
+  )
+
+  for (let i = 0; i < MIGRATIONS.length; i++) {
+    const version = i + 1
+    if (applied.has(version)) continue
+    database.exec('BEGIN;')
+    try {
+      database.exec(MIGRATIONS[i])
+      insertMigration.run(version, new Date().toISOString())
+      database.exec('COMMIT;')
+    } catch (err) {
+      database.exec('ROLLBACK;')
+      throw err
+    }
+  }
+}
+
+function seedCourses(database: DatabaseSync): void {
+  const count = database.prepare('SELECT COUNT(*) AS n FROM courses').get() as unknown as {
+    n: number
+  }
+  if (count.n > 0) return
+
+  const insert = database.prepare(
+    'INSERT INTO courses (name, code, color, instructor, created_at) VALUES (?, ?, ?, ?, ?)'
+  )
+  const now = new Date().toISOString()
+  database.exec('BEGIN;')
+  try {
+    for (const course of SEED_COURSES) {
+      insert.run(course.name, course.code, course.color, '', now)
+    }
+    database.exec('COMMIT;')
+  } catch (err) {
+    database.exec('ROLLBACK;')
+    throw err
+  }
+}
+
+export function initDatabase(dir: string): DatabaseSync {
+  fs.mkdirSync(dir, { recursive: true })
+  const dbPath = path.join(dir, 'donny.db')
+  const database = new DatabaseSync(dbPath)
+  database.exec('PRAGMA journal_mode = WAL;')
+  database.exec('PRAGMA foreign_keys = ON;')
+  migrate(database)
+  seedCourses(database)
+  db = database
+  return database
+}
+
+export function getDb(): DatabaseSync {
+  if (!db) throw new Error('Database has not been initialized')
+  return db
+}
