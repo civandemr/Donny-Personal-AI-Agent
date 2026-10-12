@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { PinIcon, ChevronDownIcon, SparkleIcon } from './Icon'
+import { APP_DISPLAY_NAME, IS_DEV } from '../lib/runtime'
 
 interface TitleBarProps {
   onCollapse: () => void
@@ -38,7 +39,14 @@ export function TitleBar({ onCollapse, onOpenChat }: TitleBarProps) {
         </button>
       </div>
 
-      <span className="text-[12px] font-semibold tracking-tight text-ink-2">Donny</span>
+      <span className="text-[12px] font-semibold tracking-tight text-ink-2">
+        {APP_DISPLAY_NAME}
+      </span>
+      {IS_DEV && (
+        <span className="rounded-full bg-[#fbbf24]/20 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-[#fbbf24]">
+          DEV
+        </span>
+      )}
 
       <div className="flex-1" />
 

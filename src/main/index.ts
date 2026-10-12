@@ -5,6 +5,7 @@ import { createMainWindow, getMainWindow, applyContentSecurityPolicy } from './w
 import { createTray, destroyTray } from './tray'
 import { startSyncScheduler, stopSyncScheduler } from './integrations/sync'
 import { configureApplicationPaths, migrateUserDataIfNeeded } from './userdata'
+import { DISPLAY_NAME, IS_DEV } from './runtimeConfig'
 
 let isQuitting = false
 
@@ -32,7 +33,7 @@ if (!gotLock) {
       console.log(`[migration] ${migration.reason}`)
     } catch (err) {
       dialog.showErrorBox(
-        'Donny',
+        DISPLAY_NAME,
         'Could not migrate your existing Donny data.\n\n' +
           'Your original data is untouched at ~/Library/Application Support/campusflow.\n\n' +
           (err instanceof Error ? err.message : '')
@@ -50,7 +51,8 @@ if (!gotLock) {
     registerIpc()
     createMainWindow()
     createTray()
-    startSyncScheduler()
+    // External (Brightspace) synchronization is disabled by default in dev.
+    if (!IS_DEV) startSyncScheduler()
 
     app.on('activate', () => {
       const win = getMainWindow()

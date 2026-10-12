@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
+import { IS_DEV } from '../runtimeConfig'
 
 let db: DatabaseSync | null = null
 
@@ -206,6 +207,51 @@ function seedCourses(database: DatabaseSync): void {
   }
 }
 
+const DEV_COURSES: { name: string; code: string; color: string }[] = [
+  { name: 'Sample Course One', code: 'DEMO 101', color: '#818cf8' },
+  { name: 'Sample Course Two', code: 'DEMO 202', color: '#34d399' },
+  { name: 'Sample Course Three', code: 'DEMO 310', color: '#fb7185' }
+]
+
+function devDate(offsetDays: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + offsetDays)
+  const p = (n: number): string => (n < 10 ? `0${n}` : String(n))
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** Synthetic tasks/courses for the isolated dev build. Never uses real data. */
+function seedDevData(database: DatabaseSync): void {
+  const count = database.prepare('SELECT COUNT(*) AS n FROM courses').get() as unknown as {
+    n: number
+  }
+  if (count.n > 0) return
+
+  const now = new Date().toISOString()
+  const insertCourse = database.prepare(
+    'INSERT INTO courses (name, code, color, instructor, created_at) VALUES (?, ?, ?, ?, ?)'
+  )
+  const insertTask = database.prepare(
+    `INSERT INTO tasks (title, notes, priority, category, course_id, due_date, due_time, created_at, completed)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`
+  )
+  database.exec('BEGIN;')
+  try {
+    const ids = DEV_COURSES.map((c) =>
+      Number(insertCourse.run(c.name, c.code, c.color, '', now).lastInsertRowid)
+    )
+    insertTask.run('DEMO 101 - Read chapter 1', '', 'medium', 'academic', ids[0], devDate(0), null, now)
+    insertTask.run('DEMO 202 - Lab report', '', 'high', 'academic', ids[1], devDate(2), '14:00', now)
+    insertTask.run('DEMO 310 - Problem set', '', 'urgent', 'academic', ids[2], devDate(-1), null, now)
+    insertTask.run('DEMO 101 - Group project', '', 'medium', 'academic', ids[0], devDate(5), null, now)
+    insertTask.run('Personal - Buy groceries', '', 'low', 'personal', null, null, null, now)
+    database.exec('COMMIT;')
+  } catch (err) {
+    database.exec('ROLLBACK;')
+    throw err
+  }
+}
+
 export function initDatabase(dir: string): DatabaseSync {
   fs.mkdirSync(dir, { recursive: true })
   const dbPath = path.join(dir, 'donny.db')
@@ -213,7 +259,8 @@ export function initDatabase(dir: string): DatabaseSync {
   database.exec('PRAGMA journal_mode = WAL;')
   database.exec('PRAGMA foreign_keys = ON;')
   migrate(database)
-  seedCourses(database)
+  if (IS_DEV) seedDevData(database)
+  else seedCourses(database)
   db = database
   return database
 }

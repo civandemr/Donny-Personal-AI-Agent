@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { overdueTasks, dueTodayTasks } from '../lib/tasks'
 import { ChevronUpIcon, PlusIcon } from './Icon'
 import { Dot } from './ui'
+import { APP_DISPLAY_NAME, IS_DEV } from '../lib/runtime'
 
 interface CollapsedBarProps {
   onExpand: () => void
@@ -41,7 +42,14 @@ export function CollapsedBar({ onExpand, onAddTask }: CollapsedBarProps) {
         </button>
       </div>
 
-      <span className="text-[12px] font-semibold tracking-tight text-ink-2">Donny</span>
+      <span className="text-[12px] font-semibold tracking-tight text-ink-2">
+        {APP_DISPLAY_NAME}
+      </span>
+      {IS_DEV && (
+        <span className="rounded-full bg-[#fbbf24]/20 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-[#fbbf24]">
+          DEV
+        </span>
+      )}
 
       <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-2">
         <Dot color={dueCount > 0 ? 'var(--color-accent)' : '#64646f'} size={6} />

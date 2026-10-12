@@ -1,0 +1,17 @@
+appId: com.donny.app.dev
+productName: Donny Dev
+copyright: Copyright © 2026 civan
+directories:
+  output: dist-dev
+  buildResources: build
+files:
+  - out/**/*
+asar: true
+npmRebuild: false
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  target:
+    - target: dir
+      arch:
+        - arm64

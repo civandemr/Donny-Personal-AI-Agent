@@ -1,6 +1,7 @@
 import { BrowserWindow, shell, session, screen } from 'electron'
 import path from 'node:path'
 import { getWindowBounds, setWindowBounds, getPreferences } from './db/preferences'
+import { DISPLAY_NAME } from './runtimeConfig'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -166,7 +167,7 @@ export function createMainWindow(): BrowserWindow {
     alwaysOnTop: prefs.alwaysOnTop,
     backgroundColor: '#0b0b0f',
     show: false,
-    title: 'Donny',
+    title: DISPLAY_NAME,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,

@@ -14,7 +14,8 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
-    "package": "npm run build && electron-builder --mac --arm64"
+    "package": "npm run build && electron-builder --mac --arm64",
+    "package:dev": "DONNY_DEV=1 electron-vite build && electron-builder --config electron-builder.dev.yml --mac --arm64"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
