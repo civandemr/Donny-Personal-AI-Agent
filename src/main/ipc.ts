@@ -1,6 +1,16 @@
 import { app, clipboard, dialog, ipcMain, shell } from 'electron'
 import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { IPC } from '../shared/ipc'
+import { isTrustedIpcSender } from './navigation'
+import {
+  assertCompleted,
+  assertScheduleConsistency,
+  assertTaskId,
+  validateTaskInput,
+  validateTaskPatch
+} from './taskInputValidation'
 import type {
   CourseInput,
   CoursePatch,
@@ -9,6 +19,7 @@ import type {
   ShortcutPatch,
   TaskInput,
   TaskPatch,
+  TaskPatchFields,
   TermSettings
 } from '../shared/types'
 import * as tasks from './db/tasks'
@@ -47,46 +58,127 @@ import {
   updateAIConfig
 } from './assistant/aiConfig'
 import { testConnection } from './assistant/deepseek'
+import { beginProviderUsage } from './assistant/providerUsage'
 import * as convos from './assistant/conversations'
+import * as approvals from './assistant/approvals'
 import { getUsageSummary } from './assistant/usage'
 import { cancelRequest, sendMessage, setChatEventListener } from './assistant/chat'
 import type { AIConfigPatch } from '../shared/types'
 
-export function registerIpc(): void {
-  ipcMain.handle(IPC.tasksList, () => tasks.listTasks())
+// Expected renderer entry point, used for the trusted-sender origin check.
+const rendererFileUrl = pathToFileURL(
+  path.join(__dirname, '../renderer/index.html')
+).toString()
 
-  ipcMain.handle(IPC.tasksCreate, (_e, input: TaskInput) => tasks.createTask(input))
+function navigationContext(): { devServerUrl?: string; rendererFileUrl: string } {
+  return { devServerUrl: process.env.ELECTRON_RENDERER_URL, rendererFileUrl }
+}
 
-  ipcMain.handle(IPC.tasksUpdate, (_e, id: number, patch: TaskPatch) =>
-    tasks.updateTask(id, patch)
+/**
+ * Reject IPC from anything other than the app's own top-level renderer.
+ * Defense-in-depth: a renderer that has been navigated to an external origin
+ * must not be able to invoke privileged operations even if it somehow retains
+ * access to the preload bridge. This is NOT a defense against XSS that runs
+ * inside the legitimate app origin.
+ */
+function assertTrustedSender(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): void {
+  const win = getMainWindow()
+  const senderIsMainWindow = !!win && event.sender === win.webContents
+
+  let frame: Electron.WebFrameMain | null = null
+  let frameUrl: string | null = null
+  try {
+    frame = event.senderFrame
+    frameUrl = frame?.url ?? null
+  } catch {
+    // Accessing a detached frame's URL throws; treat as untrusted.
+    frame = null
+    frameUrl = null
+  }
+
+  let isMainFrame = false
+  try {
+    isMainFrame = !!frame && frame === event.sender.mainFrame
+  } catch {
+    isMainFrame = false
+  }
+
+  const trusted = isTrustedIpcSender(
+    { senderIsMainWindow, hasFrame: !!frame, isMainFrame, frameUrl },
+    navigationContext()
   )
+  if (!trusted) throw new Error('IPC rejected: untrusted sender')
+}
 
-  ipcMain.handle(IPC.tasksDelete, (_e, id: number) => {
-    tasks.deleteTask(id)
+/** ipcMain.handle with a trusted-sender guard. Guard failures reject the call. */
+function handle(
+  channel: string,
+  listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown
+): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedSender(event)
+    return listener(event, ...args)
+  })
+}
+
+/** ipcMain.on with a trusted-sender guard. Guard failures are logged and dropped. */
+function on(
+  channel: string,
+  listener: (event: Electron.IpcMainEvent, ...args: any[]) => void
+): void {
+  ipcMain.on(channel, (event, ...args) => {
+    try {
+      assertTrustedSender(event)
+    } catch {
+      console.warn(`[ipc] dropped untrusted message on ${channel}`)
+      return
+    }
+    listener(event, ...args)
+  })
+}
+
+export function registerIpc(): void {
+  handle(IPC.tasksList, () => tasks.listTasks())
+
+  handle(IPC.tasksCreate, (_e, input: TaskInput) => tasks.createTask(validateTaskInput(input)))
+
+  handle(IPC.tasksUpdate, (_e, id: number, patch: TaskPatch) => {
+    const validated = validateTaskPatch(patch)
+    const current = tasks.getTask(assertTaskId(id))
+    if (!current) throw new Error(`Task ${id} not found`)
+    assertScheduleConsistency({
+      dueDate: validated.dueDate !== undefined ? validated.dueDate : current.dueDate,
+      dueTime: validated.dueTime !== undefined ? validated.dueTime : current.dueTime
+    })
+    return tasks.updateTask(current.id, validated)
   })
 
-  ipcMain.handle(IPC.tasksToggle, (_e, id: number, completed: boolean) =>
-    tasks.setTaskCompleted(id, completed)
+  handle(IPC.tasksDelete, (_e, id: number) => {
+    tasks.deleteTask(assertTaskId(id))
+  })
+
+  handle(IPC.tasksToggle, (_e, id: number, completed: boolean) =>
+    tasks.setTaskCompleted(assertTaskId(id), assertCompleted(completed))
   )
 
-  ipcMain.handle(IPC.coursesList, () => courses.listCourses())
+  handle(IPC.coursesList, () => courses.listCourses())
 
-  ipcMain.handle(IPC.coursesCreate, (_e, input: CourseInput) => courses.createCourse(input))
+  handle(IPC.coursesCreate, (_e, input: CourseInput) => courses.createCourse(input))
 
-  ipcMain.handle(IPC.coursesUpdate, (_e, id: number, patch: CoursePatch) =>
+  handle(IPC.coursesUpdate, (_e, id: number, patch: CoursePatch) =>
     courses.updateCourse(id, patch)
   )
 
-  ipcMain.handle(IPC.coursesDelete, (_e, id: number) => {
+  handle(IPC.coursesDelete, (_e, id: number) => {
     courses.deleteCourse(id)
   })
 
-  ipcMain.handle(IPC.prefsGet, () => ({
+  handle(IPC.prefsGet, () => ({
     prefs: getPreferences(),
     bounds: getWindowBounds()
   }))
 
-  ipcMain.handle(IPC.prefsSet, (_e, patch: Partial<Preferences>) => {
+  handle(IPC.prefsSet, (_e, patch: Partial<Preferences>) => {
     const prefs = setPreferences(patch)
     if (patch.launchAtLogin !== undefined) {
       app.setLoginItemSettings({ openAtLogin: patch.launchAtLogin })
@@ -95,23 +187,23 @@ export function registerIpc(): void {
     return { prefs, bounds: getWindowBounds() }
   })
 
-  ipcMain.handle(IPC.feedsList, () => listFeedStates())
+  handle(IPC.feedsList, () => listFeedStates())
 
-  ipcMain.handle(IPC.feedsAdd, (_e, courseId: number, url: string) => addFeed(courseId, url))
+  handle(IPC.feedsAdd, (_e, courseId: number, url: string) => addFeed(courseId, url))
 
-  ipcMain.handle(IPC.feedsAssign, (_e, id: number, courseId: number) => assignFeed(id, courseId))
+  handle(IPC.feedsAssign, (_e, id: number, courseId: number) => assignFeed(id, courseId))
 
-  ipcMain.handle(IPC.feedsRemove, (_e, id: number) => removeFeed(id))
+  handle(IPC.feedsRemove, (_e, id: number) => removeFeed(id))
 
-  ipcMain.handle(IPC.feedsSync, (_e, id: number) => syncFeedById(id))
+  handle(IPC.feedsSync, (_e, id: number) => syncFeedById(id))
 
-  ipcMain.handle(IPC.feedsSyncAll, () => syncAllFeeds())
+  handle(IPC.feedsSyncAll, () => syncAllFeeds())
 
-  ipcMain.handle(IPC.termGet, () => getTerm())
+  handle(IPC.termGet, () => getTerm())
 
-  ipcMain.handle(IPC.termSet, (_e, term: TermSettings) => setTerm(term))
+  handle(IPC.termSet, (_e, term: TermSettings) => setTerm(term))
 
-  ipcMain.handle(IPC.integrationsImportFile, async (_e, courseId: number) => {
+  handle(IPC.integrationsImportFile, async (_e, courseId: number) => {
     const result = await dialog.showOpenDialog({
       title: 'Import ICS calendar file',
       properties: ['openFile'],
@@ -125,39 +217,39 @@ export function registerIpc(): void {
     return { imported, canceled: false }
   })
 
-  ipcMain.handle(IPC.integrationsCleanupPreview, () => cleanupPreview())
+  handle(IPC.integrationsCleanupPreview, () => cleanupPreview())
 
-  ipcMain.handle(IPC.integrationsCleanup, () => cleanupImported())
+  handle(IPC.integrationsCleanup, () => cleanupImported())
 
   setSyncedListener(() => {
     getMainWindow()?.webContents.send(IPC.integrationsSynced)
   })
 
-  ipcMain.on(IPC.windowMinimize, () => {
+  on(IPC.windowMinimize, () => {
     getMainWindow()?.minimize()
   })
 
-  ipcMain.on(IPC.windowToggleMaximize, () => {
+  on(IPC.windowToggleMaximize, () => {
     toggleMaximize()
   })
 
-  ipcMain.on(IPC.windowHide, () => {
+  on(IPC.windowHide, () => {
     getMainWindow()?.hide()
   })
 
-  ipcMain.on(IPC.windowCollapse, () => {
+  on(IPC.windowCollapse, () => {
     collapseWindow()
   })
 
-  ipcMain.on(IPC.windowExpand, () => {
+  on(IPC.windowExpand, () => {
     expandWindow()
   })
 
-  ipcMain.on(IPC.windowSetChatLayout, (_e, enabled: boolean) => {
+  on(IPC.windowSetChatLayout, (_e, enabled: boolean) => {
     setChatLayout(enabled)
   })
 
-  ipcMain.handle(IPC.windowSetAlwaysOnTop, (_e, value: boolean) => {
+  handle(IPC.windowSetAlwaysOnTop, (_e, value: boolean) => {
     const win = getMainWindow()
     if (!win) return false
     win.setAlwaysOnTop(value)
@@ -166,94 +258,112 @@ export function registerIpc(): void {
     return value
   })
 
-  ipcMain.handle(IPC.windowGetState, () => ({
+  handle(IPC.windowGetState, () => ({
     isMaximized: isMaximized(),
     collapsed: isCollapsedWindow(),
     alwaysOnTop: getMainWindow()?.isAlwaysOnTop() ?? false
   }))
 
-  ipcMain.handle(IPC.appGetInfo, () => ({
+  handle(IPC.appGetInfo, () => ({
     version: app.getVersion(),
     platform: process.platform
   }))
 
-  ipcMain.handle(IPC.appOpenExternal, async (_e, url: string) => {
+  handle(IPC.appOpenExternal, async (_e, url: string) => {
     const trustedHosts = [getPreferences().brightspaceHomeUrl, ...getTrustedBrightspaceHosts()]
     const safeUrl = validateOpenUrl(url, trustedHosts)
     await shell.openExternal(safeUrl)
   })
 
-  ipcMain.handle(IPC.clipboardWriteText, (_e, text: string) => {
+  handle(IPC.clipboardWriteText, (_e, text: string) => {
     if (typeof text === 'string' && text.length > 0 && text.length <= 200_000) {
       clipboard.writeText(text)
     }
   })
 
-  ipcMain.on(IPC.appQuit, () => {
+  on(IPC.appQuit, () => {
     app.quit()
   })
 
   // ---- Assistant (Donny 2.0) ----
-  ipcMain.handle(IPC.aiGetConfig, () => getAIConfigState())
+  handle(IPC.aiGetConfig, () => getAIConfigState())
 
-  ipcMain.handle(IPC.aiSetConfig, (_e, patch: AIConfigPatch) => updateAIConfig(patch))
+  handle(IPC.aiSetConfig, (_e, patch: AIConfigPatch) => updateAIConfig(patch))
 
-  ipcMain.handle(IPC.aiSetApiKey, (_e, key: string) => setApiKey(key))
+  handle(IPC.aiSetApiKey, (_e, key: string) => setApiKey(key))
 
-  ipcMain.handle(IPC.aiRemoveApiKey, () => removeApiKey())
+  handle(IPC.aiRemoveApiKey, () => removeApiKey())
 
-  ipcMain.handle(IPC.aiTestConnection, async () => {
+  handle(IPC.aiTestConnection, async () => {
     const row = getAIConfigRow()
     const apiKey = decryptApiKey(row.apiKeyEnc)
     if (!apiKey) return { ok: false, message: 'No API key configured' }
-    return testConnection({ apiKey, model: row.model })
+    const usage = beginProviderUsage(null, row.model, row)
+    return testConnection({ apiKey, model: row.model, onUsage: usage.onUsage })
   })
 
-  ipcMain.handle(IPC.aiGetUsage, () => getUsageSummary())
+  handle(IPC.aiGetUsage, () => getUsageSummary())
 
-  ipcMain.handle(IPC.aiListConversations, () => convos.listConversations())
+  handle(IPC.aiListConversations, () => convos.listConversations())
 
-  ipcMain.handle(IPC.aiCreateConversation, () => convos.createConversation())
+  handle(IPC.aiCreateConversation, () => convos.createConversation())
 
-  ipcMain.handle(IPC.aiGetConversation, (_e, id: number) => convos.getMessages(id))
+  handle(IPC.aiGetConversation, (_e, id: number) => convos.getMessages(id))
 
-  ipcMain.handle(IPC.aiRenameConversation, (_e, id: number, title: string) => {
+  handle(IPC.aiRenameConversation, (_e, id: number, title: string) => {
     convos.renameConversation(id, title)
     return convos.listConversations()
   })
 
-  ipcMain.handle(IPC.aiDeleteConversation, (_e, id: number) => {
+  handle(IPC.aiDeleteConversation, (_e, id: number) => {
+    cancelRequest(id)
     convos.deleteConversation(id)
     return convos.listConversations()
   })
 
-  ipcMain.handle(IPC.aiClearConversation, (_e, id: number) => {
+  handle(IPC.aiClearConversation, (_e, id: number) => {
+    cancelRequest(id)
     convos.clearConversation(id)
+    approvals.clearProposalsForConversation(id)
   })
 
-  ipcMain.handle(IPC.aiSend, (_e, conversationId: number, text: string) =>
+  handle(IPC.aiSend, (_e, conversationId: number, text: string) =>
     sendMessage(conversationId, text)
   )
 
-  ipcMain.on(IPC.aiCancel, (_e, conversationId: number) => {
+  on(IPC.aiCancel, (_e, conversationId: number) => {
     cancelRequest(conversationId)
   })
+
+  handle(IPC.aiListProposals, (_e, conversationId: number) =>
+    approvals.listProposals(conversationId)
+  )
+
+  handle(IPC.aiApproveProposal, (_e, id: string, edits?: TaskPatchFields) =>
+    approvals.approveProposal(id, edits)
+  )
+
+  handle(IPC.aiRejectProposal, (_e, id: string) => approvals.rejectProposal(id))
+
+  handle(IPC.aiEditProposal, (_e, id: string, fields: TaskPatchFields) =>
+    approvals.editProposal(id, fields)
+  )
 
   setChatEventListener((event) => {
     getMainWindow()?.webContents.send(IPC.aiStream, event)
   })
 
   // ---- Quick Access shortcuts ----
-  ipcMain.handle(IPC.shortcutsList, () => shortcutsDb.listShortcuts())
+  handle(IPC.shortcutsList, () => shortcutsDb.listShortcuts())
 
-  ipcMain.handle(IPC.shortcutsCreate, (_e, input: ShortcutInput) => {
+  handle(IPC.shortcutsCreate, (_e, input: ShortcutInput) => {
     const name = input.name.trim()
     if (!name) throw new Error('Name is required')
     const url = validateExternalUrl(input.url.trim())
     return shortcutsDb.createShortcut({ name, url })
   })
 
-  ipcMain.handle(IPC.shortcutsUpdate, (_e, id: number, patch: ShortcutPatch) => {
+  handle(IPC.shortcutsUpdate, (_e, id: number, patch: ShortcutPatch) => {
     const current = shortcutsDb.getShortcut(id)
     if (!current) throw new Error('Shortcut not found')
     const name = patch.name !== undefined ? patch.name.trim() : current.name
@@ -272,17 +382,17 @@ export function registerIpc(): void {
     return shortcutsDb.updateShortcut(id, { name, url, iconKey })
   })
 
-  ipcMain.handle(IPC.shortcutsDelete, (_e, id: number) => {
+  handle(IPC.shortcutsDelete, (_e, id: number) => {
     shortcutsDb.deleteShortcut(id)
     return shortcutsDb.listShortcuts()
   })
 
-  ipcMain.handle(IPC.shortcutsReorder, (_e, ids: number[]) => {
+  handle(IPC.shortcutsReorder, (_e, ids: number[]) => {
     if (Array.isArray(ids)) shortcutsDb.reorderShortcuts(ids.map(Number))
     return shortcutsDb.listShortcuts()
   })
 
-  ipcMain.handle(IPC.shortcutsOpen, async (_e, id: number) => {
+  handle(IPC.shortcutsOpen, async (_e, id: number) => {
     const shortcut = shortcutsDb.getShortcut(id)
     if (!shortcut) throw new Error('Shortcut not found')
     const resolved =

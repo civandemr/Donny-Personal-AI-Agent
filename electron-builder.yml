@@ -1,6 +1,8 @@
 appId: com.donny.app
 productName: Donny
 copyright: Copyright © 2026 civan
+extraMetadata:
+  donnyChannel: prod
 directories:
   output: dist
   buildResources: build

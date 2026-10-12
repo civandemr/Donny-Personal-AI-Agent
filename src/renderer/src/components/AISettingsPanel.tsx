@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AIConfigState, AIUsageSummary } from '@shared/types'
 import { Button, Dot } from './ui'
-import { RefreshIcon } from './Icon'
+import { AIUsageSection } from './AIUsageSection'
 
 export function AISettingsPanel() {
   const [config, setConfig] = useState<AIConfigState | null>(null)
@@ -191,42 +191,7 @@ export function AISettingsPanel() {
         </div>
       </div>
 
-      {usage && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white/[0.04] px-3 py-2">
-          <div className="text-[11px] text-ink-2">
-            <span className="tabular">
-              {(usage.totalPromptTokens + usage.totalCompletionTokens).toLocaleString()}
-            </span>{' '}
-            tokens total · est.{' '}
-            <span className="tabular">${usage.totalCostUsd.toFixed(4)}</span> · this month{' '}
-            <span className="tabular">${usage.monthCostUsd.toFixed(4)}</span>
-            {usage.budgetUsd > 0 && (
-              <>
-                {' '}
-                of <span className="tabular">${usage.budgetUsd.toFixed(2)}</span>
-              </>
-            )}
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => void load()}>
-            <RefreshIcon width={12} height={12} />
-          </Button>
-        </div>
-      )}
-
-      {usage?.overBudget && (
-        <p className="mt-2 text-[11px] text-[#f87171]">
-          Estimated monthly spend has reached your configured budget.
-        </p>
-      )}
-      {usage?.nearBudget && (
-        <p className="mt-2 text-[11px] text-[#fbbf24]">
-          Estimated monthly spend is approaching your configured budget.
-        </p>
-      )}
-      <p className="mt-2 text-[10px] text-ink-3">
-        Costs are local estimates based on your configured prices and may differ from official
-        DeepSeek billing.
-      </p>
+      {usage && <AIUsageSection usage={usage} onRefresh={() => void load()} />}
     </section>
   )
 }

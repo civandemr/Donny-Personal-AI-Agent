@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AIConfigState, Conversation } from '@shared/types'
+import type { AIConfigState, ApprovalProposal, Conversation } from '@shared/types'
+import { ApprovalCard } from './ApprovalCard'
+import { ChatEventGate } from '../lib/chatEventGate'
 import { Button } from './ui'
 import {
   ArrowLeftIcon,
@@ -34,6 +36,7 @@ export function ChatView({ onClose }: ChatViewProps) {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
   const [messages, setMessages] = useState<UiMessage[]>([])
+  const [proposals, setProposals] = useState<ApprovalProposal[]>([])
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [streamText, setStreamText] = useState('')
@@ -45,6 +48,7 @@ export function ChatView({ onClose }: ChatViewProps) {
   const [copied, setCopied] = useState(false)
 
   const activeIdRef = useRef<number | null>(null)
+  const streamEvents = useRef(new ChatEventGate())
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -53,6 +57,18 @@ export function ChatView({ onClose }: ChatViewProps) {
     () => conversations.find((c) => c.id === activeId) ?? null,
     [conversations, activeId]
   )
+
+  const timeline = useMemo(() => {
+    const items = [
+      ...messages.map((m) => ({ kind: 'message' as const, at: m.createdAt, message: m })),
+      ...proposals.map((p) => ({ kind: 'proposal' as const, at: p.createdAt, proposal: p }))
+    ]
+    return items.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+  }, [messages, proposals])
+
+  const updateProposal = useCallback((updated: ApprovalProposal) => {
+    setProposals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+  }, [])
 
   useEffect(() => {
     activeIdRef.current = activeId
@@ -68,8 +84,12 @@ export function ChatView({ onClose }: ChatViewProps) {
     setActiveId(id)
     setError(null)
     setStreamText('')
-    const msgs = await window.donny.ai.getConversation(id)
+    const [msgs, proposalList] = await Promise.all([
+      window.donny.ai.getConversation(id),
+      window.donny.ai.listProposals(id)
+    ])
     setMessages(msgs)
+    setProposals(proposalList)
   }, [])
 
   useEffect(() => {
@@ -90,6 +110,7 @@ export function ChatView({ onClose }: ChatViewProps) {
         setConversations([convo])
         setActiveId(convo.id)
         setMessages([])
+        setProposals([])
       }
     })()
     return () => {
@@ -99,12 +120,23 @@ export function ChatView({ onClose }: ChatViewProps) {
 
   useEffect(() => {
     return window.donny.ai.onStream((event) => {
+      if (!streamEvents.current.accept(event)) return
       if (event.conversationId !== activeIdRef.current) return
-      if (event.type === 'delta') {
+      if (event.type === 'started') {
+        setStreaming(true)
+        setStreamText('')
+        setPendingTool(null)
+      } else if (event.type === 'delta') {
         setPendingTool(null)
         setStreamText((prev) => prev + event.text)
       } else if (event.type === 'tool') {
         setPendingTool(event.name)
+      } else if (event.type === 'proposal') {
+        setPendingTool(null)
+        setProposals((prev) => {
+          const others = prev.filter((p) => p.id !== event.proposal.id)
+          return [...others, event.proposal].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+        })
       } else if (event.type === 'done') {
         setMessages((prev) => [
           ...prev,
@@ -169,6 +201,7 @@ export function ChatView({ onClose }: ChatViewProps) {
     setConversations((prev) => [convo, ...prev])
     setActiveId(convo.id)
     setMessages([])
+    setProposals([])
     setStreamText('')
     setError(null)
     inputRef.current?.focus()
@@ -178,6 +211,7 @@ export function ChatView({ onClose }: ChatViewProps) {
     if (!activeId) return
     await window.donny.ai.clearConversation(activeId)
     setMessages([])
+    setProposals([])
     setError(null)
   }, [activeId])
 
@@ -357,7 +391,7 @@ export function ChatView({ onClose }: ChatViewProps) {
             </div>
           )}
 
-          {messages.length === 0 && ready && (
+          {messages.length === 0 && proposals.length === 0 && ready && (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
               <SparkleIcon width={22} height={22} className="text-accent" />
               <p className="text-[13px] font-medium text-ink">Ask Donny about your work</p>
@@ -369,25 +403,31 @@ export function ChatView({ onClose }: ChatViewProps) {
           )}
 
           <div className="mx-auto flex max-w-2xl flex-col gap-3">
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
-              >
+            {timeline.map((item) =>
+              item.kind === 'message' ? (
                 <div
-                  className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed ${
-                    m.role === 'user'
-                      ? 'bg-accent text-white'
-                      : 'border border-line bg-surface text-ink'
-                  }`}
+                  key={item.message.id}
+                  className={`flex flex-col ${item.message.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
-                  {m.content}
+                  <div
+                    className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed ${
+                      item.message.role === 'user'
+                        ? 'bg-accent text-white'
+                        : 'border border-line bg-surface text-ink'
+                    }`}
+                  >
+                    {item.message.content}
+                  </div>
+                  <span className="mt-1 px-1 text-[10px] text-ink-3">
+                    {formatClock(item.message.createdAt)}
+                  </span>
                 </div>
-                <span className="mt-1 px-1 text-[10px] text-ink-3">
-                  {formatClock(m.createdAt)}
-                </span>
-              </div>
-            ))}
+              ) : (
+                <div key={item.proposal.id} className="flex flex-col items-start">
+                  <ApprovalCard proposal={item.proposal} onChanged={updateProposal} />
+                </div>
+              )
+            )}
 
             {streaming && (
               <div className="flex flex-col items-start">

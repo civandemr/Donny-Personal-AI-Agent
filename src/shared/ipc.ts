@@ -56,6 +56,10 @@ export const IPC = {
   aiSend: 'ai:send',
   aiCancel: 'ai:cancel',
   aiStream: 'ai:stream',
+  aiListProposals: 'ai:list-proposals',
+  aiApproveProposal: 'ai:approve-proposal',
+  aiRejectProposal: 'ai:reject-proposal',
+  aiEditProposal: 'ai:edit-proposal',
 
   shortcutsList: 'shortcuts:list',
   shortcutsCreate: 'shortcuts:create',

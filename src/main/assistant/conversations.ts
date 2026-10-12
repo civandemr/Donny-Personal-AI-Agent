@@ -49,10 +49,23 @@ export function renameConversation(id: number, title: string): void {
 }
 
 export function deleteConversation(id: number): void {
-  getDb().prepare('DELETE FROM conversations WHERE id = ?').run(id)
+  const db = getDb()
+  // Transactionally invalidate the conversation's AI-action proposals so no
+  // pending approval survives deletion as an executable orphan. Messages are
+  // removed by the ON DELETE CASCADE foreign key. Tasks are never touched.
+  db.exec('BEGIN IMMEDIATE;')
+  try {
+    db.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(id)
+    db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
+    db.exec('COMMIT;')
+  } catch (err) {
+    db.exec('ROLLBACK;')
+    throw err
+  }
 }
 
 export function clearConversation(id: number): void {
+  getDb().prepare('DELETE FROM assistant_action_context WHERE conversation_id = ?').run(id)
   getDb().prepare('DELETE FROM messages WHERE conversation_id = ?').run(id)
   getDb()
     .prepare('UPDATE conversations SET updated_at = ? WHERE id = ?')

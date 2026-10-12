@@ -4,7 +4,12 @@ import { registerIpc } from './ipc'
 import { createMainWindow, getMainWindow, applyContentSecurityPolicy } from './window'
 import { createTray, destroyTray } from './tray'
 import { startSyncScheduler, stopSyncScheduler } from './integrations/sync'
-import { configureApplicationPaths, migrateUserDataIfNeeded } from './userdata'
+import {
+  configureApplicationPaths,
+  migrateUserDataIfNeeded,
+  resolveIdentityInput
+} from './userdata'
+import { runIdentityGuardedStartup } from './identity'
 import { DISPLAY_NAME, IS_DEV } from './runtimeConfig'
 
 let isQuitting = false
@@ -28,15 +33,32 @@ if (!gotLock) {
   })
 
   app.whenReady().then(() => {
+    // Validate the build-channel invariant before ANY migration or database
+    // access. A mismatch aborts without touching production or dev data.
+    let identityFailure: string | null = null
     try {
-      const migration = migrateUserDataIfNeeded()
-      console.log(`[migration] ${migration.reason}`)
+      const result = runIdentityGuardedStartup(resolveIdentityInput(), () => {
+        const migration = migrateUserDataIfNeeded()
+        console.log(`[migration] ${migration.reason}`)
+      })
+      if (!result.ok) identityFailure = result.reason
     } catch (err) {
       dialog.showErrorBox(
         DISPLAY_NAME,
         'Could not migrate your existing Donny data.\n\n' +
           'Your original data is untouched at ~/Library/Application Support/campusflow.\n\n' +
           (err instanceof Error ? err.message : '')
+      )
+      app.quit()
+      return
+    }
+
+    if (identityFailure) {
+      dialog.showErrorBox(
+        DISPLAY_NAME,
+        'Donny cannot start because its build identity is inconsistent.\n\n' +
+          `${identityFailure}\n\n` +
+          'No data or credentials were read or modified.'
       )
       app.quit()
       return

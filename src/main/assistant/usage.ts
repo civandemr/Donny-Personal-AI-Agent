@@ -1,6 +1,11 @@
-import { getDb } from '../db'
 import type { AIUsageSummary } from '../../shared/types'
 import { getAIConfigRow } from './aiConfig'
+import { budgetStatus } from './budget'
+import { queryUsageRecords } from './usageStore'
+import { localDateKey, round6, summarizeUsage, type UsageRecord } from './usageStats'
+
+export { budgetStatus } from './budget'
+export { recordUsage } from './usageStore'
 
 export function computeCostUsd(promptTokens: number, completionTokens: number): number {
   const r = getAIConfigRow()
@@ -10,52 +15,49 @@ export function computeCostUsd(promptTokens: number, completionTokens: number): 
   return Math.round(cost * 1_000_000) / 1_000_000
 }
 
-export function recordUsage(
-  conversationId: number | null,
-  model: string,
-  promptTokens: number,
-  completionTokens: number,
+function lifetimeTotals(records: UsageRecord[]): {
+  promptTokens: number
+  completionTokens: number
   costUsd: number
-): void {
-  getDb()
-    .prepare(
-      'INSERT INTO ai_usage (conversation_id, model, prompt_tokens, completion_tokens, cost_usd, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    )
-    .run(conversationId, model, promptTokens, completionTokens, costUsd, new Date().toISOString())
-}
-
-interface Totals {
-  p: number
-  c: number
-  cost: number
-}
-
-function sumQuery(whereSql: string, param: string | null): Totals {
-  const row = getDb()
-    .prepare(
-      `SELECT COALESCE(SUM(prompt_tokens),0) p, COALESCE(SUM(completion_tokens),0) c, COALESCE(SUM(cost_usd),0) cost FROM ai_usage ${whereSql}`
-    )
-    .get(...(param ? [param] : [])) as unknown as Totals
-  return row
+} {
+  let promptTokens = 0
+  let completionTokens = 0
+  let costUsd = 0
+  for (const record of records) {
+    if (typeof record.promptTokens === 'number' && Number.isFinite(record.promptTokens) && record.promptTokens > 0) {
+      promptTokens += record.promptTokens
+    }
+    if (typeof record.completionTokens === 'number' && Number.isFinite(record.completionTokens) && record.completionTokens > 0) {
+      completionTokens += record.completionTokens
+    }
+    if (Number.isFinite(record.costUsd) && record.costUsd > 0) {
+      costUsd += record.costUsd
+    }
+  }
+  return { promptTokens, completionTokens, costUsd }
 }
 
 export function getUsageSummary(): AIUsageSummary {
   const config = getAIConfigRow()
-  const total = sumQuery('', null)
   const now = new Date()
-  const month = `${now.getFullYear()}-${now.getMonth() + 1 < 10 ? '0' : ''}${now.getMonth() + 1}`
-  const monthRows = sumQuery('WHERE created_at LIKE ?', `${month}%`)
+  const records = queryUsageRecords()
+  const stats = summarizeUsage(records, now)
+  const lifetime = lifetimeTotals(records)
+  const status = budgetStatus(stats.monthToDate.costUsd, config.monthlyBudgetUsd)
 
-  const budget = config.monthlyBudgetUsd
-  const monthCost = monthRows.cost
   return {
-    totalPromptTokens: total.p,
-    totalCompletionTokens: total.c,
-    totalCostUsd: Math.round(total.cost * 1_000_000) / 1_000_000,
-    monthCostUsd: Math.round(monthCost * 1_000_000) / 1_000_000,
-    month,
-    budgetUsd: budget,
-    nearBudget: budget > 0 && monthCost >= budget * 0.8 && monthCost < budget,
-    overBudget: budget > 0 && monthCost >= budget
+    totalPromptTokens: lifetime.promptTokens,
+    totalCompletionTokens: lifetime.completionTokens,
+    totalCostUsd: round6(lifetime.costUsd),
+    monthCostUsd: round6(stats.monthToDate.costUsd),
+    month: localDateKey(now).slice(0, 7),
+    budgetUsd: status.budgetUsd,
+    nearBudget: status.nearBudget,
+    overBudget: status.overBudget,
+    today: stats.today,
+    last7Days: stats.last7Days,
+    last30Days: stats.last30Days,
+    monthToDate: stats.monthToDate,
+    daily: stats.daily
   }
 }

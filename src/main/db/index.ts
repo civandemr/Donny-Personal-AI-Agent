@@ -143,6 +143,43 @@ const MIGRATIONS: string[] = [
   INSERT INTO shortcuts (name, url, icon_key, sort_order, created_at) VALUES
     ('Brightspace', '', 'brightspace', 0, '2026-01-01T00:00:00.000Z'),
     ('GitHub', 'https://github.com/', 'github', 1, '2026-01-01T00:00:00.000Z');
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    conversation_id INTEGER,
+    action_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    fields TEXT NOT NULL DEFAULT '{}',
+    before TEXT,
+    task_id INTEGER,
+    summary TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    resolved_at TEXT,
+    executed_task_id INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_approvals_conversation ON approvals(conversation_id);
+  CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+  `,
+  `
+  ALTER TABLE ai_usage ADD COLUMN local_date TEXT;
+  ALTER TABLE ai_usage ADD COLUMN request_key TEXT;
+  CREATE INDEX IF NOT EXISTS idx_ai_usage_local_date ON ai_usage(local_date);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_usage_request_key ON ai_usage(request_key);
+  `,
+  `
+  CREATE TABLE assistant_action_context (
+    conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
+  `
+  ALTER TABLE approvals ADD COLUMN explicit_duplicate INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE ai_usage ADD COLUMN prompt_tokens_known INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE ai_usage ADD COLUMN completion_tokens_known INTEGER NOT NULL DEFAULT 1;
   `
 ]
 

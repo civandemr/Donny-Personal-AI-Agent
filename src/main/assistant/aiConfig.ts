@@ -107,6 +107,11 @@ export function removeApiKey(): AIConfigState {
   return getAIConfigState()
 }
 
+/** Sanitize a numeric patch field: ignore non-finite/negative values. */
+function sanitizeNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : fallback
+}
+
 export function updateAIConfig(patch: AIConfigPatch): AIConfigState {
   const r = getAIConfigRow()
   const next = {
@@ -114,17 +119,12 @@ export function updateAIConfig(patch: AIConfigPatch): AIConfigState {
     enabled: patch.enabled !== undefined ? patch.enabled : r.enabled,
     consent: patch.consent !== undefined ? patch.consent : r.consent,
     maxOutputTokens:
-      patch.maxOutputTokens !== undefined
+      typeof patch.maxOutputTokens === 'number' && Number.isFinite(patch.maxOutputTokens)
         ? Math.max(64, Math.min(8192, Math.floor(patch.maxOutputTokens)))
         : r.maxOutputTokens,
-    monthlyBudgetUsd:
-      patch.monthlyBudgetUsd !== undefined
-        ? Math.max(0, patch.monthlyBudgetUsd)
-        : r.monthlyBudgetUsd,
-    priceInPerMTok:
-      patch.priceInPerMTok !== undefined ? Math.max(0, patch.priceInPerMTok) : r.priceInPerMTok,
-    priceOutPerMTok:
-      patch.priceOutPerMTok !== undefined ? Math.max(0, patch.priceOutPerMTok) : r.priceOutPerMTok
+    monthlyBudgetUsd: sanitizeNumber(patch.monthlyBudgetUsd, r.monthlyBudgetUsd),
+    priceInPerMTok: sanitizeNumber(patch.priceInPerMTok, r.priceInPerMTok),
+    priceOutPerMTok: sanitizeNumber(patch.priceOutPerMTok, r.priceOutPerMTok)
   }
   getDb()
     .prepare(

@@ -13,8 +13,8 @@ import type { ToolResult } from './tools'
 export interface ModelTurn {
   content: string
   toolCalls: ToolCall[]
-  promptTokens: number
-  completionTokens: number
+  promptTokens: number | null
+  completionTokens: number | null
 }
 
 export interface ToolLoopOptions {
@@ -22,7 +22,7 @@ export interface ToolLoopOptions {
   callModel: (messages: ChatCompletionMessage[]) => Promise<ModelTurn>
   executeTool: (name: string, args: unknown) => ToolResult
   onTool?: (name: string) => void
-  onUsage?: (promptTokens: number, completionTokens: number) => void
+  onUsage?: (promptTokens: number | null, completionTokens: number | null) => void
   maxIterations?: number
   maxToolCalls?: number
   limitMessage?: string

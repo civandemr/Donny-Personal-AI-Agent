@@ -1,7 +1,9 @@
 import { BrowserWindow, shell, session, screen } from 'electron'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { getWindowBounds, setWindowBounds, getPreferences } from './db/preferences'
 import { DISPLAY_NAME } from './runtimeConfig'
+import { isAllowedNavigation, resolveExternalOpen } from './navigation'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -184,9 +186,34 @@ export function createMainWindow(): BrowserWindow {
   mainWindow.on('resize', scheduleSaveBounds)
   mainWindow.on('move', scheduleSaveBounds)
 
+  const rendererFileUrl = pathToFileURL(
+    path.join(__dirname, '../renderer/index.html')
+  ).toString()
+  const navigationContext = {
+    devServerUrl: process.env.ELECTRON_RENDERER_URL,
+    rendererFileUrl
+  }
+
+  // Never leak the preload API to an unexpected origin: deny all new windows
+  // and open only validated https links in the default browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    const safe = resolveExternalOpen(url)
+    if (safe) void shell.openExternal(safe)
     return { action: 'deny' }
+  })
+
+  // Block top-level navigation away from the app's own renderer. If the target
+  // is a legitimate external https URL, hand it to the browser instead.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (isAllowedNavigation(url, navigationContext)) return
+    event.preventDefault()
+    const safe = resolveExternalOpen(url)
+    if (safe) void shell.openExternal(safe)
+  })
+
+  // The app never uses <webview>; refuse to attach one.
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault()
   })
 
   mainWindow.webContents.on('did-fail-load', (_e, code, description) => {

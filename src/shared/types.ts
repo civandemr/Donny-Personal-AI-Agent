@@ -177,6 +177,19 @@ export interface ChatMessage {
   createdAt: string
 }
 
+export interface UsageTotals {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  costUsd: number
+  requests: number
+  unknownUsageRequests: number
+}
+
+export interface DailyUsagePoint extends UsageTotals {
+  date: string
+}
+
 export interface AIUsageSummary {
   totalPromptTokens: number
   totalCompletionTokens: number
@@ -186,10 +199,77 @@ export interface AIUsageSummary {
   budgetUsd: number
   nearBudget: boolean
   overBudget: boolean
+  /** Windowed totals, grouped by the user's local calendar day. */
+  today: UsageTotals
+  last7Days: UsageTotals
+  last30Days: UsageTotals
+  monthToDate: UsageTotals
+  /** Last 30 local calendar days ascending, for the chart. */
+  daily: DailyUsagePoint[]
 }
 
 export type ChatStreamEvent =
+  | { requestId: string; conversationId: number; type: 'started' }
   | { requestId: string; conversationId: number; type: 'delta'; text: string }
   | { requestId: string; conversationId: number; type: 'tool'; name: string }
+  | { requestId: string; conversationId: number; type: 'proposal'; proposal: ApprovalProposal }
   | { requestId: string; conversationId: number; type: 'done'; messageId: number; content: string }
-  | { requestId: string; conversationId: number; type: 'error'; message: string }
+  | { requestId: string; conversationId: number; type: 'error'; message: string; reason?: 'cancelled' | 'timeout' | 'superseded' }
+
+// ---- AI Actions & Approval System (Donny 2.1A) ----
+
+export type TaskActionType = 'create_task' | 'update_task' | 'complete_task'
+
+export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'failed' | 'expired'
+
+/** Fields that an AI action may propose. `null` clears an optional value. */
+export interface TaskPatchFields {
+  title?: string
+  notes?: string
+  priority?: Priority
+  category?: Category
+  courseId?: number | null
+  dueDate?: string | null
+  dueTime?: string | null
+  completed?: boolean
+}
+
+/** Frozen view of a task at proposal time, used for stale-update detection. */
+export interface TaskSnapshot {
+  id: number
+  title: string
+  notes: string
+  completed: boolean
+  priority: Priority
+  category: Category
+  courseId: number | null
+  dueDate: string | null
+  dueTime: string | null
+  externalSource: string | null
+}
+
+export interface ApprovalProposal {
+  id: string
+  conversationId: number | null
+  actionType: TaskActionType
+  status: ProposalStatus
+  /** Proposed (new) values. */
+  fields: TaskPatchFields
+  /** Original task state for update/complete actions. */
+  before: TaskSnapshot | null
+  taskId: number | null
+  courseLabel: string | null
+  summary: string
+  error: string | null
+  createdAt: string
+  expiresAt: string
+  resolvedAt: string | null
+  executedTaskId: number | null
+}
+
+export interface ApprovalResult {
+  ok: boolean
+  proposal: ApprovalProposal
+  task?: Task
+  error?: string
+}

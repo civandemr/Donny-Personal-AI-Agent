@@ -1,23 +1,5 @@
 import { isIP } from 'node:net'
-
-function isPrivateOrReservedIpv4(parts: number[]): boolean {
-  const [a, b] = parts
-  if (a === 0 || a === 10 || a === 127) return true
-  if (a === 169 && b === 254) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a >= 224) return true
-  return false
-}
-
-function isPrivateOrReservedIpv6(ip: string): boolean {
-  const lower = ip.toLowerCase()
-  if (lower === '::' || lower === '::1') return true
-  if (lower.startsWith('fe80') || lower.startsWith('fc') || lower.startsWith('fd')) return true
-  if (lower.startsWith('ff')) return true
-  if (lower.startsWith('2001:db8')) return true
-  return false
-}
+import { isForbiddenIp } from './secureFetch'
 
 export function validateFeedUrl(raw: string): string {
   let parsed: URL
@@ -40,34 +22,44 @@ export function validateFeedUrl(raw: string): string {
     throw new Error('Local addresses are not allowed')
   }
 
-  const ipVersion = isIP(host)
-  if (ipVersion === 4) {
-    const parts = host.split('.').map(Number)
-    if (isPrivateOrReservedIpv4(parts)) {
-      throw new Error('Private or reserved network addresses are not allowed')
-    }
-  } else if (ipVersion === 6) {
-    if (isPrivateOrReservedIpv6(host)) {
-      throw new Error('Private or reserved network addresses are not allowed')
-    }
+  if (isIP(host) !== 0 && isForbiddenIp(host)) {
+    throw new Error('Private or reserved network addresses are not allowed')
   }
 
   return parsed.toString()
 }
 
-/** Approximate registrable domain (last two labels), good enough for .edu/.com hosts. */
-export function registrableDomain(host: string): string {
-  const parts = host.toLowerCase().replace(/^\[|\]$/g, '').split('.').filter(Boolean)
-  if (parts.length <= 2) return parts.join('.')
-  return parts.slice(-2).join('.')
+const BUILTIN_TRUSTED_DOMAINS = ['brightspace.com', 'd2l.com', 'desire2learn.com']
+
+/** Normalize a configured homepage URL or bare hostname to a lowercase host. */
+function normalizeTrustHost(value: string): string | null {
+  const raw = value.trim()
+  if (!raw) return null
+  try {
+    return new URL(raw).hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  } catch {
+    const host = raw.toLowerCase().replace(/^\[|\]$/g, '')
+    return host || null
+  }
 }
 
-const BUILTIN_TRUSTED_DOMAINS = ['brightspace.com', 'd2l.com', 'desire2learn.com']
+/** True when `host` equals a trusted host or is a subdomain of it. */
+function hostMatches(host: string, trustedHosts: Iterable<string>): boolean {
+  const h = host.toLowerCase()
+  for (const trusted of trustedHosts) {
+    if (h === trusted || h.endsWith(`.${trusted}`)) return true
+  }
+  return false
+}
 
 /**
  * Validate a URL before opening it in the default browser.
- * Must be HTTPS and belong to a trusted Brightspace/institutional domain.
- * Trusted domains come from the configured homepage and the configured feeds.
+ *
+ * Must be HTTPS and its host must exactly match a trusted host (or be a
+ * subdomain of one). Trusted hosts are the built-in Brightspace/D2L domains,
+ * the configured homepage, and the configured feeds. Registrable-domain guesses
+ * are deliberately NOT used, so unrelated institutions that share a public
+ * suffix (e.g. two different *.ac.uk hosts) are never treated as peers.
  */
 export function validateOpenUrl(raw: string, trustedHosts: string[] = []): string {
   let parsed: URL
@@ -81,14 +73,14 @@ export function validateOpenUrl(raw: string, trustedHosts: string[] = []): strin
     throw new Error('Only HTTPS links can be opened')
   }
 
-  const domain = registrableDomain(parsed.hostname)
-  const trusted = new Set(BUILTIN_TRUSTED_DOMAINS)
-  for (const host of trustedHosts) {
-    if (host) trusted.add(registrableDomain(host))
+  const trusted = new Set<string>(BUILTIN_TRUSTED_DOMAINS)
+  for (const value of trustedHosts) {
+    const host = normalizeTrustHost(value)
+    if (host) trusted.add(host)
   }
 
-  if (!trusted.has(domain)) {
-    throw new Error('Link is not a trusted Brightspace domain')
+  if (!hostMatches(parsed.hostname, trusted)) {
+    throw new Error('Link is not a trusted Brightspace host')
   }
 
   return parsed.toString()
@@ -102,4 +94,3 @@ export function validateOpenUrl(raw: string, trustedHosts: string[] = []): strin
 export function validateExternalUrl(raw: string): string {
   return validateFeedUrl(raw)
 }
-

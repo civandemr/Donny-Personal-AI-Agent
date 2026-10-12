@@ -5,6 +5,7 @@ import * as taskDb from '../db/tasks'
 import * as courseDb from '../db/courses'
 import { getTerm } from '../db/preferences'
 import { validateFeedUrl } from './url'
+import { createSecureFetcher, fetchCalendarFeed } from './secureFetch'
 import { parseIcs } from './ics'
 
 export const BRIGHTSPACE_SOURCE = 'brightspace'
@@ -76,19 +77,9 @@ function importEvents(raw: string, spec: ImportSpec): { count: number; name: str
 }
 
 async function fetchIcs(url: string): Promise<string> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 15000)
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: { 'User-Agent': 'Donny/0.1 (macOS)' }
-    })
-    if (!res.ok) throw new Error(`Feed request failed (HTTP ${res.status})`)
-    return await res.text()
-  } finally {
-    clearTimeout(timer)
-  }
+  // HTTPS-only, DNS-validated, redirect-validated, address-pinned fetch.
+  // Errors never include the URL (which may carry a private subscription token).
+  return fetchCalendarFeed(url, createSecureFetcher())
 }
 
 function buildFeedState(feed: feedDb.Feed): FeedState {

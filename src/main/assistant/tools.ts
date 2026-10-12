@@ -1,11 +1,13 @@
 import { getDb } from '../db'
+import { getApprovalHistory } from './approvals'
 
 /**
- * Read-only tool layer for the assistant.
+ * Tool layer for the assistant.
  *
- * Every tool is explicitly defined, argument-validated, and uses parameterized
- * SQL. No tool can modify data. Tool results are the ONLY task/course data that
- * may be sent to the AI provider.
+ * Read tools execute parameterized SELECTs only. The `propose_*` tools are
+ * marked `requiresApproval` and are intercepted by the chat layer to create a
+ * pending approval; they never touch the tasks table themselves. Tool results
+ * are the ONLY task/course data that may be sent to the AI provider.
  */
 
 export interface ToolDefinition {
@@ -52,29 +54,36 @@ function truncate(s: string, n: number): string {
 }
 
 interface TaskRow {
+  id: number
   title: string
   notes: string
   completed: number
   priority: string
+  category: string
   due_date: string | null
   due_time: string | null
   course: string | null
+  external_source: string | null
 }
 
 function mapTask(r: TaskRow): Record<string, unknown> {
   return {
+    id: r.id,
     title: r.title,
     course: r.course ?? undefined,
     dueDate: r.due_date ?? undefined,
     dueTime: r.due_time ?? undefined,
     priority: r.priority,
+    category: r.category,
     completed: r.completed === 1,
+    source: r.external_source ?? undefined,
     notes: r.notes ? truncate(r.notes, 160) : undefined
   }
 }
 
 const TASK_SELECT = `
-  SELECT t.title, t.notes, t.completed, t.priority, t.due_date, t.due_time, c.code AS course
+  SELECT t.id, t.title, t.notes, t.completed, t.priority, t.category,
+         t.due_date, t.due_time, t.external_source, c.code AS course
   FROM tasks t LEFT JOIN courses c ON c.id = t.course_id
 `
 
@@ -155,19 +164,74 @@ function calendarEvents(args: Record<string, unknown>): unknown {
   return { from, to, events: rows.map(mapTask) }
 }
 
+function findTasks(args: Record<string, unknown>): unknown {
+  if (typeof args.query !== 'string' || !args.query.trim()) throw new Error('query is required')
+  if (args.courseCode !== undefined && typeof args.courseCode !== 'string') {
+    throw new Error('courseCode must be a string')
+  }
+  const includeCompleted = args.includeCompleted === true
+  const limit = clampInt(args.limit, 1, 50, 20)
+  const like = `%${args.query.trim()}%`
+  const where = ['t.title LIKE ?']
+  const params: (string | number)[] = [like]
+  if (!includeCompleted) where.push('t.completed = 0')
+  if (typeof args.courseCode === 'string' && args.courseCode.trim()) {
+    where.push('c.code LIKE ?')
+    params.push(`%${args.courseCode.trim()}%`)
+  }
+  const rows = getDb()
+    .prepare(
+      `${TASK_SELECT} WHERE ${where.join(' AND ')}
+       ORDER BY t.completed ASC, t.due_date IS NULL, t.due_date ASC LIMIT ?`
+    )
+    .all(...params, limit) as unknown as TaskRow[]
+  return { query: args.query, matches: rows.map(mapTask) }
+}
+
 function listCourses(): unknown {
   const rows = getDb()
     .prepare('SELECT id, code, name, instructor FROM courses ORDER BY name ASC')
     .all() as unknown as { id: number; code: string; name: string; instructor: string }[]
-  return { courses: rows.map((r) => ({ code: r.code, name: r.name, instructor: r.instructor || undefined })) }
+  return {
+    courses: rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      instructor: r.instructor || undefined
+    }))
+  }
+}
+
+function approvalHistory(args: Record<string, unknown>): unknown {
+  const limit = clampInt(args.limit, 1, 50, 20)
+  const status = typeof args.status === 'string' ? args.status : undefined
+  const conversationId =
+    typeof args.conversationId === 'number' && Number.isInteger(args.conversationId)
+      ? args.conversationId
+      : undefined
+  // Never expose internal proposal ids to the model; the factual outcome is all
+  // it needs to answer questions about past actions.
+  const proposals = getApprovalHistory({ conversationId, limit, status }).map((h) => ({
+    actionType: h.actionType,
+    status: h.status,
+    taskId: h.taskId,
+    executedTaskId: h.executedTaskId,
+    summary: h.summary,
+    error: h.error,
+    createdAt: h.createdAt,
+    resolvedAt: h.resolvedAt
+  }))
+  return { proposals }
 }
 
 const EXECUTORS: Record<string, (args: Record<string, unknown>) => unknown> = {
   list_tasks: listTasks,
+  find_tasks: findTasks,
   get_upcoming_deadlines: upcomingDeadlines,
   get_tasks_by_course: tasksByCourse,
   get_calendar_events: calendarEvents,
-  list_courses: listCourses
+  list_courses: listCourses,
+  get_approval_history: approvalHistory
 }
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
@@ -223,9 +287,95 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'list_courses',
-    description: "List the user's courses.",
+    description: "List the user's courses with their ids.",
     parameters: { type: 'object', properties: {} },
     requiresApproval: false
+  },
+  {
+    name: 'get_approval_history',
+    description:
+      'Read the recorded history of AI action proposals (create/update/complete), including their final status (pending/approved/rejected/failed/expired) and executed task ids. Use this to answer questions about what actions were proposed, approved, or rejected. Base answers on this record, never on memory.',
+    parameters: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['pending', 'approved', 'rejected', 'failed', 'expired'],
+          description: 'Optional status filter'
+        },
+        limit: { type: 'integer', description: 'Max results (1-50)' }
+      }
+    },
+    requiresApproval: false
+  },
+  {
+    name: 'find_tasks',
+    description:
+      'Search the user\'s tasks by title text. Use this to identify the correct task id before proposing an update or completion, and to detect ambiguity.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Title text to search for' },
+        courseCode: { type: 'string', description: 'Optional course code filter' },
+        includeCompleted: { type: 'boolean', description: 'Include completed tasks' },
+        limit: { type: 'integer', description: 'Max results (1-50)' }
+      },
+      required: ['query']
+    },
+    requiresApproval: false
+  },
+  {
+    name: 'propose_create_task',
+    description:
+      'Propose creating a new task. This does NOT create the task: it creates a pending approval card the user must Approve. Never say the task is created until it is approved. Use the local date context for natural-language dates and only set dueTime when the user gave a time.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Task title' },
+        dueDate: { type: 'string', description: 'Due date as YYYY-MM-DD in the local timezone' },
+        dueTime: { type: 'string', description: 'Due time as HH:MM (24h). Omit if no time was given' },
+        priority: { type: 'string', enum: ['urgent', 'high', 'medium', 'low'] },
+        category: { type: 'string', enum: ['academic', 'personal'] },
+        courseId: { type: 'integer', description: 'Course id from list_courses (academic tasks)' },
+        notes: { type: 'string', description: 'Optional notes' }
+      },
+      required: ['title']
+    },
+    requiresApproval: true
+  },
+  {
+    name: 'propose_update_task',
+    description:
+      'Propose changing an existing task (title, schedule, priority, category, course, notes). Requires the stable taskId found via find_tasks/list_tasks. This does NOT change the task until the user approves. Set a field to null to clear it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'integer', description: 'Stable task id' },
+        title: { type: 'string' },
+        dueDate: { type: 'string', description: 'YYYY-MM-DD or null to clear' },
+        dueTime: { type: 'string', description: 'HH:MM or null to clear' },
+        priority: { type: 'string', enum: ['urgent', 'high', 'medium', 'low'] },
+        category: { type: 'string', enum: ['academic', 'personal'] },
+        courseId: { type: 'integer', description: 'Course id or null to clear' },
+        notes: { type: 'string' }
+      },
+      required: ['taskId']
+    },
+    requiresApproval: true
+  },
+  {
+    name: 'propose_complete_task',
+    description:
+      'Propose marking an existing task completed, or reopening it. Requires the stable taskId. This does NOT change the task until the user approves.',
+    parameters: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'integer', description: 'Stable task id' },
+        completed: { type: 'boolean', description: 'true to complete, false to reopen' }
+      },
+      required: ['taskId', 'completed']
+    },
+    requiresApproval: true
   }
 ]
 

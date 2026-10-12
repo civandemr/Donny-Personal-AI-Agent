@@ -3,6 +3,8 @@ import type {
   AIConfigState,
   AIUsageSummary,
   AppInfo,
+  ApprovalProposal,
+  ApprovalResult,
   ChatMessage,
   ChatStreamEvent,
   CleanupPreview,
@@ -19,6 +21,7 @@ import type {
   Task,
   TaskInput,
   TaskPatch,
+  TaskPatchFields,
   TermSettings,
   WindowBounds
 } from './types'
@@ -109,5 +112,9 @@ export interface DonnyAPI {
     send(conversationId: number, text: string): Promise<{ requestId: string }>
     cancel(conversationId: number): void
     onStream(callback: (event: ChatStreamEvent) => void): () => void
+    listProposals(conversationId: number): Promise<ApprovalProposal[]>
+    approveProposal(id: string, edits?: TaskPatchFields): Promise<ApprovalResult>
+    rejectProposal(id: string): Promise<ApprovalProposal>
+    editProposal(id: string, fields: TaskPatchFields): Promise<ApprovalProposal>
   }
 }

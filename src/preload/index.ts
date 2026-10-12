@@ -91,7 +91,11 @@ const api: DonnyAPI = {
         callback(event)
       ipcRenderer.on(IPC.aiStream, listener)
       return () => ipcRenderer.removeListener(IPC.aiStream, listener)
-    }
+    },
+    listProposals: (conversationId) => ipcRenderer.invoke(IPC.aiListProposals, conversationId),
+    approveProposal: (id, edits) => ipcRenderer.invoke(IPC.aiApproveProposal, id, edits),
+    rejectProposal: (id) => ipcRenderer.invoke(IPC.aiRejectProposal, id),
+    editProposal: (id, fields) => ipcRenderer.invoke(IPC.aiEditProposal, id, fields)
   }
 }
 
