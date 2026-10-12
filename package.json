@@ -1,7 +1,7 @@
 {
   "name": "donny",
   "productName": "Donny",
-  "version": "0.1.0",
+  "version": "2.0.0-beta.1",
   "description": "Donny — a personal AI assistant and productivity companion for students",
   "main": "./out/main/index.js",
   "author": "civan",
