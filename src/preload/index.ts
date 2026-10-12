@@ -21,6 +21,11 @@ const api: DonnyAPI = {
     get: () => ipcRenderer.invoke(IPC.prefsGet),
     set: (patch) => ipcRenderer.invoke(IPC.prefsSet, patch)
   },
+  profile: {
+    get: () => ipcRenderer.invoke(IPC.profileGet),
+    update: (patch) => ipcRenderer.invoke(IPC.profileUpdate, patch),
+    clear: () => ipcRenderer.invoke(IPC.profileClear)
+  },
   integrations: {
     listFeeds: () => ipcRenderer.invoke(IPC.feedsList),
     addFeed: (courseId, url) => ipcRenderer.invoke(IPC.feedsAdd, courseId, url),

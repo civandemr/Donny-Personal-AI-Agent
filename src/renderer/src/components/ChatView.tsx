@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AIConfigState, ApprovalProposal, Conversation } from '@shared/types'
 import { ApprovalCard } from './ApprovalCard'
+import { Markdown } from './Markdown'
 import { ChatEventGate } from '../lib/chatEventGate'
+import { friendlyErrorMessage, toolActivityLabel } from '../lib/chatErrors'
+import { copyText } from '../lib/copy'
 import { Button } from './ui'
 import {
   ArrowLeftIcon,
@@ -46,6 +49,7 @@ export function ChatView({ onClose }: ChatViewProps) {
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copiedId, setCopiedId] = useState<UiMessage['id'] | null>(null)
 
   const activeIdRef = useRef<number | null>(null)
   const streamEvents = useRef(new ChatEventGate())
@@ -152,7 +156,6 @@ export function ChatView({ onClose }: ChatViewProps) {
         setStreaming(false)
         void loadConversations()
       } else if (event.type === 'error') {
-        setError(event.message)
         setStreamText((prev) => {
           if (prev.trim()) {
             setMessages((m) => [
@@ -164,6 +167,10 @@ export function ChatView({ onClose }: ChatViewProps) {
         })
         setPendingTool(null)
         setStreaming(false)
+        // User-initiated stops are not errors; never leave an infinite loader.
+        if (event.reason !== 'cancelled') {
+          setError(friendlyErrorMessage(event.message, event.reason))
+        }
       }
     })
   }, [loadConversations])
@@ -187,7 +194,7 @@ export function ChatView({ onClose }: ChatViewProps) {
       await window.donny.ai.send(activeId, text)
     } catch (err) {
       setStreaming(false)
-      setError(err instanceof Error ? err.message : 'Failed to send')
+      setError(friendlyErrorMessage(err instanceof Error ? err.message : 'Failed to send'))
     }
   }, [input, streaming, activeId])
 
@@ -224,6 +231,12 @@ export function ChatView({ onClose }: ChatViewProps) {
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }, [messages])
+
+  const copyMessage = useCallback(async (id: UiMessage['id'], content: string): Promise<void> => {
+    if (!(await copyText(content))) return
+    setCopiedId(id)
+    setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500)
+  }, [])
 
   const removeConversation = useCallback(
     async (id: number) => {
@@ -407,20 +420,37 @@ export function ChatView({ onClose }: ChatViewProps) {
               item.kind === 'message' ? (
                 <div
                   key={item.message.id}
-                  className={`flex flex-col ${item.message.role === 'user' ? 'items-end' : 'items-start'}`}
+                  className={`group flex flex-col ${item.message.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
-                  <div
-                    className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed ${
-                      item.message.role === 'user'
-                        ? 'bg-accent text-white'
-                        : 'border border-line bg-surface text-ink'
-                    }`}
-                  >
-                    {item.message.content}
+                  {item.message.role === 'user' ? (
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-accent px-3.5 py-2 text-[13px] leading-relaxed text-white">
+                      {item.message.content}
+                    </div>
+                  ) : (
+                    <div className="max-w-[85%] rounded-2xl border border-line bg-surface px-3.5 py-2 text-[13px] leading-relaxed text-ink">
+                      <Markdown content={item.message.content} />
+                    </div>
+                  )}
+                  <div className="mt-1 flex items-center gap-1.5 px-1">
+                    <span className="text-[10px] text-ink-3">
+                      {formatClock(item.message.createdAt)}
+                    </span>
+                    {item.message.role === 'assistant' && (
+                      <button
+                        type="button"
+                        onClick={() => void copyMessage(item.message.id, item.message.content)}
+                        title="Copy message"
+                        className="flex items-center gap-1 text-[10px] text-ink-3 opacity-0 transition-opacity hover:text-ink group-hover:opacity-100"
+                      >
+                        {copiedId === item.message.id ? (
+                          <CheckIcon width={11} height={11} className="text-accent" />
+                        ) : (
+                          <CopyIcon width={11} height={11} />
+                        )}
+                        {copiedId === item.message.id ? 'Copied' : 'Copy'}
+                      </button>
+                    )}
                   </div>
-                  <span className="mt-1 px-1 text-[10px] text-ink-3">
-                    {formatClock(item.message.createdAt)}
-                  </span>
                 </div>
               ) : (
                 <div key={item.proposal.id} className="flex flex-col items-start">
@@ -431,8 +461,10 @@ export function ChatView({ onClose }: ChatViewProps) {
 
             {streaming && (
               <div className="flex flex-col items-start">
-                <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl border border-line bg-surface px-3.5 py-2 text-[13px] leading-relaxed text-ink">
-                  {streamText || (
+                <div className="max-w-[85%] rounded-2xl border border-line bg-surface px-3.5 py-2 text-[13px] leading-relaxed text-ink">
+                  {streamText ? (
+                    <Markdown content={streamText} />
+                  ) : (
                     <span className="inline-flex items-center gap-1.5 text-ink-3">
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-3 [animation-delay:-0.2s]" />
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-3 [animation-delay:-0.1s]" />
@@ -442,7 +474,7 @@ export function ChatView({ onClose }: ChatViewProps) {
                 </div>
                 {pendingTool && !streamText && (
                   <span className="mt-1 px-1 text-[10px] text-ink-3">
-                    Looking up {pendingTool.replace(/_/g, ' ')}…
+                    Looking up {toolActivityLabel(pendingTool)}…
                   </span>
                 )}
               </div>

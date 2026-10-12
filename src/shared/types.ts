@@ -273,3 +273,25 @@ export interface ApprovalResult {
   task?: Task
   error?: string
 }
+
+// ---- User Profile (Donny 2.1 Phase 2) ----
+
+export type PreferredLanguage = 'auto' | 'en' | 'tr'
+
+export type TimezoneMode = 'system' | 'manual'
+
+export interface UserProfile {
+  displayName: string
+  preferredLanguage: PreferredLanguage
+  university: string
+  timezoneMode: TimezoneMode
+  manualTimezone: string | null
+}
+
+export interface UserProfilePatch {
+  displayName?: string
+  preferredLanguage?: PreferredLanguage
+  university?: string
+  timezoneMode?: TimezoneMode
+  manualTimezone?: string | null
+}

@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import type { ApprovalProposal, Category, Priority, TaskPatchFields } from '@shared/types'
+import type { ApprovalProposal, Category, Priority, ProposalStatus, TaskPatchFields } from '@shared/types'
 import { useStore } from '../store'
 import { PRIORITY_LABELS } from '../lib/tasks'
 import { approvalChangeRows, buildEditDraft, type CourseLabeler } from '../lib/approvalDiff'
+import { approvalStatusPresentation } from '../lib/approvalStatus'
+import { friendlyApprovalError } from '../lib/chatErrors'
 import { Button } from './ui'
 import { CheckIcon, PencilIcon, SparkleIcon, XIcon } from './Icon'
 import { PRIORITY_COLORS } from './TaskRow'
@@ -18,7 +20,7 @@ const ACTION_LABEL: Record<ApprovalProposal['actionType'], string> = {
   complete_task: 'Complete task'
 }
 
-const STATUS_STYLE: Record<ApprovalProposal['status'], string> = {
+const STATUS_STYLE: Record<ProposalStatus, string> = {
   pending: 'text-[#fbbf24] bg-[#fbbf24]/[0.12]',
   approved: 'text-[#34d399] bg-[#34d399]/[0.12]',
   rejected: 'text-ink-3 bg-white/[0.06]',
@@ -30,10 +32,6 @@ function actionLabel(action: ApprovalProposal['actionType']): string {
   return ACTION_LABEL[action] ?? 'Action'
 }
 
-function statusStyle(status: ApprovalProposal['status']): string {
-  return STATUS_STYLE[status] ?? 'text-ink-3 bg-white/[0.06]'
-}
-
 export function ApprovalCard({ proposal, onChanged }: ApprovalCardProps) {
   const { courses, refresh } = useStore()
   const [editing, setEditing] = useState(false)
@@ -42,7 +40,8 @@ export function ApprovalCard({ proposal, onChanged }: ApprovalCardProps) {
   const [error, setError] = useState<string | null>(null)
 
   const before = proposal.before
-  const pending = proposal.status === 'pending'
+  const presentation = approvalStatusPresentation(proposal.status)
+  const pending = presentation.pending
   const isCreate = proposal.actionType === 'create_task'
   const isComplete = proposal.actionType === 'complete_task'
 
@@ -117,8 +116,8 @@ export function ApprovalCard({ proposal, onChanged }: ApprovalCardProps) {
         <span className="text-[12px] font-semibold text-ink">
           {isComplete && !done ? 'Reopen task' : actionLabel(proposal.actionType)}
         </span>
-        <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-medium ${statusStyle(proposal.status)}`}>
-          {proposal.status}
+        <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS_STYLE[presentation.tone]}`}>
+          {presentation.label}
         </span>
       </div>
 
@@ -153,44 +152,39 @@ export function ApprovalCard({ proposal, onChanged }: ApprovalCardProps) {
         </div>
       )}
 
-      {error && <p className="mt-2 text-[11px] text-[#f87171]">{error}</p>}
+      {error && <p className="mt-2 text-[11px] text-[#f87171]">{friendlyApprovalError(error)}</p>}
 
       {pending ? (
-        <div className="mt-3 flex items-center gap-2">
-          <Button variant="primary" size="sm" onClick={() => void approve()} disabled={busy}>
-            <CheckIcon width={13} height={13} />
-            Approve
-          </Button>
-          {editing ? (
-            <>
-              <Button variant="subtle" size="sm" onClick={() => void saveEdits()} disabled={busy}>
-                Save
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={busy}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <Button variant="subtle" size="sm" onClick={startEdit} disabled={busy}>
-              <PencilIcon width={12} height={12} />
-              Edit
+        <>
+          <p className="mt-3 text-[10px] text-ink-3">{presentation.detail}</p>
+          <div className="mt-2 flex items-center gap-2">
+            <Button variant="primary" size="sm" onClick={() => void approve()} disabled={busy}>
+              <CheckIcon width={13} height={13} />
+              Approve
             </Button>
-          )}
-          <Button variant="danger" size="sm" onClick={() => void reject()} disabled={busy}>
-            <XIcon width={12} height={12} />
-            Reject
-          </Button>
-        </div>
+            {editing ? (
+              <>
+                <Button variant="subtle" size="sm" onClick={() => void saveEdits()} disabled={busy}>
+                  Save
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={busy}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <Button variant="subtle" size="sm" onClick={startEdit} disabled={busy}>
+                <PencilIcon width={12} height={12} />
+                Edit
+              </Button>
+            )}
+            <Button variant="danger" size="sm" onClick={() => void reject()} disabled={busy}>
+              <XIcon width={12} height={12} />
+              Reject
+            </Button>
+          </div>
+        </>
       ) : (
-        <p className="mt-3 text-[10px] text-ink-3">
-          {proposal.status === 'approved'
-            ? 'Approved and applied.'
-            : proposal.status === 'rejected'
-              ? 'Rejected — no changes were made.'
-              : proposal.status === 'expired'
-                ? 'Expired — no changes were made.'
-                : 'This action could not be completed.'}
-        </p>
+        <p className="mt-3 text-[10px] text-ink-3">{presentation.detail}</p>
       )}
     </div>
   )

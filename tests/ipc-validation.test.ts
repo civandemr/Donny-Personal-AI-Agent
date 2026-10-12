@@ -130,7 +130,10 @@ test('AI tools cannot reach task mutation handlers', () => {
     'get_tasks_by_course',
     'get_calendar_events',
     'list_courses',
-    'get_approval_history'
+    'get_approval_history',
+    'get_capabilities',
+    'get_integration_status',
+    'get_user_profile'
   ])
   for (const tool of TOOL_DEFINITIONS) {
     assert.equal(tool.name.includes(':'), false, 'tool names must not be IPC channels')

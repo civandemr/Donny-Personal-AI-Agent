@@ -161,7 +161,9 @@ function requestTarget(taskIds: number[], tr: boolean): string {
   return (tr ? 'Hangi görevi kastediyorsun? Görev adını veya #ID bilgisini belirt.' : 'Which task do you mean? Please specify its name or #ID.') + (list ? '\n' + list : '')
 }
 function pendingReply(tr: boolean): string {
-  return tr ? 'Değişiklik önerisini hazırladım. Henüz uygulanmadı; lütfen Onay Kartını inceleyip onayla.' : 'I prepared the proposal. Nothing has changed yet; review and approve the Approval Card.'
+  // Status-neutral: the Approval Card is the authoritative current state, so the
+  // message must not assert "nothing changed yet" after the card is resolved.
+  return tr ? 'Aşağıda onayına bir değişiklik hazırladım. Uygulamak için kartı onayla.' : 'I prepared a change below. Approve the card to apply it.'
 }
 function propose(conversationId: number, messageId: number, c: Omit<Clarification, 'messageId' | 'snapshots'>): ApprovalProposal {
   const scope = { conversationId, actionType: c.actionType, taskId: c.taskIds[0] ?? null, fields: c.fields, explicitDuplicate: c.explicitDuplicate }

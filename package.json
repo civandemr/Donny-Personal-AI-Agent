@@ -1,7 +1,7 @@
 {
   "name": "donny",
   "productName": "Donny",
-  "version": "2.0.0-beta.1",
+  "version": "2.1.0-beta.1",
   "description": "Donny — a personal AI assistant and productivity companion for students",
   "main": "./out/main/index.js",
   "author": "civan",
@@ -30,6 +30,8 @@
     "ical.js": "^2.2.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.3.3",
     "typescript": "~5.9.3",
     "vite": "^7.3.7"

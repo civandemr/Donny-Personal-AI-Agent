@@ -23,6 +23,8 @@ import type {
   TaskPatch,
   TaskPatchFields,
   TermSettings,
+  UserProfile,
+  UserProfilePatch,
   WindowBounds
 } from './types'
 
@@ -54,6 +56,11 @@ export interface DonnyAPI {
   prefs: {
     get(): Promise<PrefsState>
     set(patch: Partial<Preferences>): Promise<PrefsState>
+  }
+  profile: {
+    get(): Promise<UserProfile>
+    update(patch: UserProfilePatch): Promise<UserProfile>
+    clear(): Promise<UserProfile>
   }
   integrations: {
     listFeeds(): Promise<FeedState[]>

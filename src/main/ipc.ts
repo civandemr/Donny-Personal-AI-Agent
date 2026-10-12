@@ -20,12 +20,14 @@ import type {
   TaskInput,
   TaskPatch,
   TaskPatchFields,
-  TermSettings
+  TermSettings,
+  UserProfilePatch
 } from '../shared/types'
 import * as tasks from './db/tasks'
 import * as courses from './db/courses'
 import * as shortcutsDb from './db/shortcuts'
 import { getPreferences, getTerm, getWindowBounds, setPreferences, setTerm } from './db/preferences'
+import { clearProfile, getProfile, updateProfile } from './db/profile'
 import {
   collapseWindow,
   expandWindow,
@@ -186,6 +188,13 @@ export function registerIpc(): void {
     refreshTrayMenu()
     return { prefs, bounds: getWindowBounds() }
   })
+
+  // User profile: manual UI actions only. No AI tool can invoke these.
+  handle(IPC.profileGet, () => getProfile())
+
+  handle(IPC.profileUpdate, (_e, patch: UserProfilePatch) => updateProfile(patch))
+
+  handle(IPC.profileClear, () => clearProfile())
 
   handle(IPC.feedsList, () => listFeedStates())
 

@@ -1,5 +1,12 @@
 import { getDb } from '../db'
+import {
+  getEffectiveTimezone,
+  getProfile,
+  isProfileConfigured,
+  localDateInTimezone
+} from '../db/profile'
 import { getApprovalHistory } from './approvals'
+import { getAppAwareness, getIntegrationStatus } from './awareness'
 
 /**
  * Tool layer for the assistant.
@@ -28,8 +35,8 @@ function pad(n: number): string {
 }
 
 function todayLocal(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  // Effective timezone from the saved profile (system mode follows the OS).
+  return localDateInTimezone(getEffectiveTimezone())
 }
 
 function addDaysLocal(iso: string, days: number): string {
@@ -224,6 +231,28 @@ function approvalHistory(args: Record<string, unknown>): unknown {
   return { proposals }
 }
 
+function appCapabilities(): unknown {
+  return getAppAwareness()
+}
+
+function integrationStatus(): unknown {
+  return { integration: getIntegrationStatus() }
+}
+
+function userProfile(): unknown {
+  const profile = getProfile()
+  const out: Record<string, unknown> = {
+    configured: isProfileConfigured(profile),
+    preferredLanguage: profile.preferredLanguage,
+    timezoneMode: profile.timezoneMode,
+    effectiveTimezone: getEffectiveTimezone(profile)
+  }
+  // Only include details the user actually provided. Never invent, never send empty fields.
+  if (profile.displayName) out.displayName = profile.displayName
+  if (profile.university) out.university = profile.university
+  return out
+}
+
 const EXECUTORS: Record<string, (args: Record<string, unknown>) => unknown> = {
   list_tasks: listTasks,
   find_tasks: findTasks,
@@ -231,7 +260,10 @@ const EXECUTORS: Record<string, (args: Record<string, unknown>) => unknown> = {
   get_tasks_by_course: tasksByCourse,
   get_calendar_events: calendarEvents,
   list_courses: listCourses,
-  get_approval_history: approvalHistory
+  get_approval_history: approvalHistory,
+  get_capabilities: appCapabilities,
+  get_integration_status: integrationStatus,
+  get_user_profile: userProfile
 }
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
@@ -306,6 +338,27 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         limit: { type: 'integer', description: 'Max results (1-50)' }
       }
     },
+    requiresApproval: false
+  },
+  {
+    name: 'get_capabilities',
+    description:
+      'Report what Donny can and cannot do, which task actions require an Approval Card, and whether this is the normal or development build. Use this for "what can you do", "can you do X", and environment questions instead of guessing.',
+    parameters: { type: 'object', properties: {} },
+    requiresApproval: false
+  },
+  {
+    name: 'get_integration_status',
+    description:
+      'Report the status of the Brightspace integration: configured ICS feeds, last successful sync time, last sync error (sanitized), and whether automatic syncing is enabled. Brightspace here uses a private ICS calendar subscription URL, not OAuth. Never returns private URLs or credentials.',
+    parameters: { type: 'object', properties: {} },
+    requiresApproval: false
+  },
+  {
+    name: 'get_user_profile',
+    description:
+      "Read the user's saved personal profile: display name, preferred language, university and effective timezone. Use this when the user asks about their own saved details (e.g. \"do you know who I am\", \"what language do I prefer\", \"what's my timezone\"). Only returns details the user has provided. Never invent missing details.",
+    parameters: { type: 'object', properties: {} },
     requiresApproval: false
   },
   {

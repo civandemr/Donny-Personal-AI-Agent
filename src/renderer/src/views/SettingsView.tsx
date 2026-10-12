@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { IntegrationsPanel } from '../components/IntegrationsPanel'
 import { AISettingsPanel } from '../components/AISettingsPanel'
+import { ProfilePanel } from '../components/ProfilePanel'
 
 const ACCENT_PRESETS = ['#9a79f2', '#7c8cf8', '#5b8def', '#6bd3c6', '#f0a86a', '#f87171']
 
@@ -94,6 +95,8 @@ export function SettingsView() {
             ))}
           </div>
         </section>
+
+        <ProfilePanel />
 
         <IntegrationsPanel />
 

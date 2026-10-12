@@ -13,6 +13,10 @@ export const IPC = {
   prefsGet: 'prefs:get',
   prefsSet: 'prefs:set',
 
+  profileGet: 'profile:get',
+  profileUpdate: 'profile:update',
+  profileClear: 'profile:clear',
+
   feedsList: 'feeds:list',
   feedsAdd: 'feeds:add',
   feedsAssign: 'feeds:assign',

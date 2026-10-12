@@ -180,6 +180,18 @@ const MIGRATIONS: string[] = [
   ALTER TABLE approvals ADD COLUMN explicit_duplicate INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE ai_usage ADD COLUMN prompt_tokens_known INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE ai_usage ADD COLUMN completion_tokens_known INTEGER NOT NULL DEFAULT 1;
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS user_profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    display_name TEXT NOT NULL DEFAULT '',
+    preferred_language TEXT NOT NULL DEFAULT 'auto',
+    university TEXT NOT NULL DEFAULT '',
+    timezone_mode TEXT NOT NULL DEFAULT 'system',
+    manual_timezone TEXT,
+    updated_at TEXT NOT NULL
+  );
+  INSERT OR IGNORE INTO user_profile (id, updated_at) VALUES (1, '2026-01-01T00:00:00.000Z');
   `
 ]
 
