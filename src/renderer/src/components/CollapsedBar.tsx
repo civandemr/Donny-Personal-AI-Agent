@@ -1,3 +1,4 @@
+import { NativeWindowControls } from '../shell/NativeWindowControls'
 import { useMemo } from 'react'
 import { useStore } from '../store'
 import { overdueTasks, dueTodayTasks } from '../lib/tasks'
@@ -19,28 +20,7 @@ export function CollapsedBar({ onExpand, onAddTask }: CollapsedBarProps) {
 
   return (
     <div className="app-drag flex h-full w-full items-center gap-3 px-3">
-      <div className="flex h-3 items-center gap-2">
-        <button
-          type="button"
-          title="Hide"
-          onClick={() => window.donny.window.hide()}
-          className="app-no-drag group flex h-3 w-3 items-center justify-center rounded-full bg-[#ff5f57]"
-        >
-          <span className="opacity-0 group-hover:opacity-100 text-[8px] leading-none text-[#5a0000]">
-            ✕
-          </span>
-        </button>
-        <button
-          type="button"
-          title="Minimize"
-          onClick={() => window.donny.window.minimize()}
-          className="app-no-drag group flex h-3 w-3 items-center justify-center rounded-full bg-[#febc2e]"
-        >
-          <span className="opacity-0 group-hover:opacity-100 text-[8px] leading-none text-[#6b4b00]">
-            −
-          </span>
-        </button>
-      </div>
+      <NativeWindowControls collapsed />
 
       <span className="text-[12px] font-semibold tracking-tight text-ink-2">
         {APP_DISPLAY_NAME}
@@ -63,6 +43,7 @@ export function CollapsedBar({ onExpand, onAddTask }: CollapsedBarProps) {
       <button
         type="button"
         title="New task"
+        aria-label="New task"
         onClick={onAddTask}
         className="app-no-drag flex h-6 w-6 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
       >

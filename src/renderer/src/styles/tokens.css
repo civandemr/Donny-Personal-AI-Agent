@@ -1,0 +1,116 @@
+/* Phase 0: legacy theme values remain active. Brand values are reference tokens,
+   not an automatic theme switch. App.tsx owns persisted accent overrides. */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+    'Helvetica Neue', 'Segoe UI', sans-serif;
+
+  --color-bg: #0a0a0e;
+  --color-surface: #131318;
+  --color-surface-2: #1b1b21;
+  --color-surface-3: #26262e;
+  --color-line: rgba(255, 255, 255, 0.07);
+  --color-line-strong: rgba(255, 255, 255, 0.14);
+  --color-ink: #e9e9ef;
+  --color-ink-2: #9c9ca9;
+  --color-ink-3: #64646f;
+  --color-accent: #9a79f2;
+  --color-accent-strong: #a689f4;
+  --color-accent-soft: rgba(154, 121, 242, 0.15);
+
+  --color-p-urgent: #f87171;
+  --color-p-high: #fb923c;
+  --color-p-medium: #fbbf24;
+  --color-p-low: #94a3b8;
+
+  --radius-widget: 14px;
+}
+
+@theme {
+  --spacing: 4px;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-caption: 11px;
+  --text-caption--line-height: 1.4;
+  --text-label: 12px;
+  --text-label--line-height: 1.4;
+  --text-body: 13px;
+  --text-body--line-height: 1.5;
+  --text-heading: 15px;
+  --text-heading--line-height: 1.4;
+  --text-title: 20px;
+  --text-title--line-height: 1.3;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-dialog: 16px;
+  --radius-pill: 9999px;
+  --shadow-surface: 0 2px 8px rgb(0 0 0 / 0.12);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.32);
+  --color-success: #6bd3a0;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --color-info: #93b8ff;
+  --color-control-border: rgba(255, 255, 255, 0.24);
+  --color-interaction-hover: rgba(255, 255, 255, 0.06);
+  --color-interaction-pressed: rgba(255, 255, 255, 0.1);
+  --color-track: rgba(255, 255, 255, 0.08);
+  --color-on-accent: #000000;
+}
+
+/* Inline aliases resolve at the consumer, including inside an accent scope. */
+@theme inline {
+  --color-canvas: var(--color-bg);
+  --color-panel: var(--color-surface);
+  --color-elevated: var(--color-surface-2);
+  --color-overlay: var(--color-surface-3);
+  --color-border: var(--color-line);
+  --color-border-strong: var(--color-line-strong);
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-ink-2);
+  --color-text-muted: var(--color-ink-3);
+  --color-action: var(--color-accent);
+  --color-action-hover: var(--color-accent-strong);
+  --color-action-subtle: var(--color-accent-soft);
+}
+
+:root {
+  --brand-background: #080f1a;
+  --brand-surface: #121b2b;
+  --brand-surface-elevated: #1a2638;
+  --brand-border: #273348;
+  --brand-primary: #3882f6;
+  --brand-secondary: #8b5cf6;
+  --brand-core-highlight: #06b6d4;
+  --brand-text-primary: #e5e7eb;
+  --brand-text-secondary: #94a3b8;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --tracking-section: 0.08em;
+  --opacity-disabled: 0.4;
+  --focus-color: var(--color-ink);
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --motion-instant: 0ms;
+  --motion-fast: 100ms;
+  --motion-feedback: 150ms;
+  --motion-enter: 160ms;
+  --motion-standard: 200ms;
+  --motion-draw: 260ms;
+  --motion-emphasis: 300ms;
+  --motion-ring: 500ms;
+  --motion-presence: 2400ms;
+  --motion-delay-check: 30ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: ease-out;
+  --ease-check: cubic-bezier(0.18, 0.89, 0.32, 1.35);
+  --ease-draw: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-ring: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ease-presence: ease-in-out;
+}
