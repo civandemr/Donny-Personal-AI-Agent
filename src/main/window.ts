@@ -1,72 +1,28 @@
 import { BrowserWindow, shell, session, screen } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { getWindowBounds, setWindowBounds, getPreferences } from './db/preferences'
+import { getWindowBounds, setWindowBounds, getPreferences, getRawPref, setRawPref } from './db/preferences'
 import { DISPLAY_NAME } from './runtimeConfig'
 import { isAllowedNavigation, resolveExternalOpen } from './navigation'
 
+import { NativeWindowLayoutController } from './nativeWindowLayout'
+import { IPC } from '../shared/ipc'
+import { MINI_WIDTH, MINI_HEIGHT } from '../shared/windowLayout'
+export { COLLAPSED_HEIGHT } from '../shared/windowLayout'
+
 let mainWindow: BrowserWindow | null = null
+let layoutController: NativeWindowLayoutController | null = null
 
-const MIN_WIDTH = 320
-const MIN_HEIGHT = 360
-const DEFAULT_WIDTH = 460
-const DEFAULT_HEIGHT = 580
-export const COLLAPSED_HEIGHT = 48
-const NO_MAX = 100000
-
-let isCollapsed = false
-let expandedBounds: { x: number; y: number; width: number; height: number } | null = null
-
-// Chat layout: when active, the window is expanded to a chat-friendly size if
-// needed, and the previous widget bounds are remembered to restore on exit.
-const CHAT_MIN_WIDTH = 760
-const CHAT_MIN_HEIGHT = 560
-let chatLayout = false
-let preChatBounds: Rect | null = null
-
-export function getMainWindow(): BrowserWindow | null {
-  return mainWindow
-}
-
-export function isCollapsedWindow(): boolean {
-  return isCollapsed
-}
-
-export function isChatLayout(): boolean {
-  return chatLayout
-}
-
-/**
- * Enter or leave the chat layout. On entry, the current (widget) bounds are
- * remembered and the window is enlarged only if it is too small for chat.
- * On exit, the previous widget bounds are restored.
- */
-export function setChatLayout(enabled: boolean): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  if (enabled === chatLayout) return
-
-  if (enabled) {
-    const cur = mainWindow.getBounds()
-    preChatBounds = { x: cur.x, y: cur.y, width: cur.width, height: cur.height }
-    chatLayout = true
-    if (cur.width < CHAT_MIN_WIDTH || cur.height < CHAT_MIN_HEIGHT) {
-      mainWindow.setBounds(
-        clampToVisible({
-          x: cur.x,
-          y: cur.y,
-          width: Math.max(cur.width, CHAT_MIN_WIDTH),
-          height: Math.max(cur.height, CHAT_MIN_HEIGHT)
-        })
-      )
-    }
-  } else {
-    chatLayout = false
-    if (preChatBounds) {
-      mainWindow.setBounds(clampToVisible(preChatBounds))
-      preChatBounds = null
-    }
-  }
-}
+export function getMainWindow(): BrowserWindow | null { return mainWindow }
+export function isCollapsedWindow(): boolean { return layoutController?.state.layout === 'collapsed' }
+export function isChatLayout(): boolean { return layoutController?.state.layout === 'chat' }
+export function getWindowLayout() { return layoutController?.state ?? { layout: 'mini' as const, miniPanelOpen: false } }
+export function setChatLayout(enabled: boolean): void { layoutController?.setChat(enabled) }
+export function setWindowPresentation(value: 'mini' | 'workspace'): void { layoutController?.setPresentation(value) }
+export function setMiniPanel(open: boolean): void { layoutController?.setPanel(open) }
+export function setMiniEditor(open: boolean): void { layoutController?.setEditor(open) }
+export function collapseWindow(): void { layoutController?.collapse() }
+export function expandWindow(): void { layoutController?.expand() }
 
 export function applyContentSecurityPolicy(): void {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -81,93 +37,29 @@ export function applyContentSecurityPolicy(): void {
   })
 }
 
-interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-function clampToVisible(bounds: Rect): Rect {
-  const display = screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay()
-  const area = display.workArea
-  const width = Math.min(bounds.width, area.width)
-  const height = Math.min(bounds.height, area.height)
-  const x = Math.min(Math.max(bounds.x, area.x), area.x + area.width - width)
-  const y = Math.min(Math.max(bounds.y, area.y), area.y + area.height - height)
-  return { x, y, width, height }
-}
-
-function saveBounds(): void {
-  if (!mainWindow || mainWindow.isDestroyed() || isCollapsed || chatLayout) return
-  const bounds = mainWindow.getBounds()
-  setWindowBounds({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })
-}
-
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleSaveBounds(): void {
   if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = setTimeout(saveBounds, 300)
-}
-
-export function collapseWindow(): void {
-  if (!mainWindow || mainWindow.isDestroyed() || isCollapsed) return
-  if (chatLayout) setChatLayout(false)
-  if (mainWindow.isMaximized()) mainWindow.unmaximize()
-  const bounds = mainWindow.getBounds()
-  expandedBounds = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
-  setWindowBounds(expandedBounds)
-  isCollapsed = true
-
-  mainWindow.setMinimumSize(MIN_WIDTH, COLLAPSED_HEIGHT)
-  mainWindow.setMaximumSize(NO_MAX, COLLAPSED_HEIGHT)
-
-  const collapsed = clampToVisible({
-    x: bounds.x,
-    y: bounds.y,
-    width: bounds.width,
-    height: COLLAPSED_HEIGHT
-  })
-  mainWindow.setBounds(collapsed)
-  mainWindow.webContents.send('window:collapsed', true)
-}
-
-export function expandWindow(): void {
-  if (!mainWindow || mainWindow.isDestroyed() || !isCollapsed) return
-  isCollapsed = false
-
-  mainWindow.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
-  mainWindow.setMaximumSize(NO_MAX, NO_MAX)
-
-  const current = mainWindow.getBounds()
-  const saved = expandedBounds ?? getWindowBounds()
-  const target: Rect = {
-    x: saved?.x ?? current.x,
-    y: saved?.y ?? current.y,
-    width: saved?.width ?? DEFAULT_WIDTH,
-    height: saved?.height ?? DEFAULT_HEIGHT
-  }
-  mainWindow.setBounds(clampToVisible(target))
-  mainWindow.webContents.send('window:collapsed', false)
+  saveTimer = setTimeout(() => layoutController?.remember(), 300)
 }
 
 export function createMainWindow(): BrowserWindow {
-  const saved = getWindowBounds()
   const prefs = getPreferences()
 
   mainWindow = new BrowserWindow({
-    width: saved?.width ?? DEFAULT_WIDTH,
-    height: saved?.height ?? DEFAULT_HEIGHT,
-    x: saved?.x,
-    y: saved?.y,
-    minWidth: MIN_WIDTH,
-    minHeight: MIN_HEIGHT,
+    width: MINI_WIDTH,
+    height: MINI_HEIGHT,
+    minWidth: 1,
+    minHeight: 1,
     frame: false,
     hasShadow: true,
     roundedCorners: true,
     resizable: true,
     alwaysOnTop: prefs.alwaysOnTop,
-    backgroundColor: '#0b0b0f',
+    // Transparent corners let the approved silhouette reach the native window edge.
+    // Each app presentation paints its own opaque material.
+    transparent: true,
+    backgroundColor: '#00000000',
     show: false,
     title: DISPLAY_NAME,
     webPreferences: {
@@ -177,6 +69,28 @@ export function createMainWindow(): BrowserWindow {
       sandbox: true,
       spellcheck: false
     }
+  })
+
+  const win = mainWindow
+  layoutController = new NativeWindowLayoutController(win, {
+    workspace: getWindowBounds, saveWorkspace: setWindowBounds,
+    read: getRawPref, write: setRawPref
+  }, (bounds) => (screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay()).workArea,
+  (state) => {
+    win.webContents.send(IPC.windowLayoutChanged, state)
+    win.webContents.send(IPC.windowCollapsedChanged, state.layout === 'collapsed')
+  })
+  layoutController.initialize()
+  const onDisplayChange = () => layoutController?.displayChanged()
+  screen.on('display-removed', onDisplayChange)
+  screen.on('display-metrics-changed', onDisplayChange)
+  win.on('close', () => layoutController?.remember())
+  win.on('closed', () => {
+    if (saveTimer) clearTimeout(saveTimer)
+    screen.removeListener('display-removed', onDisplayChange)
+    screen.removeListener('display-metrics-changed', onDisplayChange)
+    layoutController = null
+    mainWindow = null
   })
 
   mainWindow.once('ready-to-show', () => {
@@ -233,11 +147,7 @@ export function createMainWindow(): BrowserWindow {
   return mainWindow
 }
 
-export function toggleMaximize(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  if (mainWindow.isMaximized()) mainWindow.unmaximize()
-  else mainWindow.maximize()
-}
+export function toggleMaximize(): void { layoutController?.toggleMaximize() }
 
 export function isMaximized(): boolean {
   return mainWindow?.isMaximized() ?? false

@@ -51,6 +51,14 @@ const api: DonnyAPI = {
     collapse: () => ipcRenderer.send(IPC.windowCollapse),
     expand: () => ipcRenderer.send(IPC.windowExpand),
     setChatLayout: (enabled) => ipcRenderer.send(IPC.windowSetChatLayout, enabled),
+    setPresentation: (value) => ipcRenderer.send(IPC.windowSetPresentation, value),
+    setMiniPanel: (open) => ipcRenderer.send(IPC.windowSetMiniPanel, open),
+    setMiniEditor: (open) => ipcRenderer.send(IPC.windowSetMiniEditor, open),
+    onLayoutChange: (callback) => {
+      const listener = (_e: Electron.IpcRendererEvent, state: import('../shared/windowLayout').NativeLayoutState): void => callback(state)
+      ipcRenderer.on(IPC.windowLayoutChanged, listener)
+      return () => ipcRenderer.removeListener(IPC.windowLayoutChanged, listener)
+    },
     setAlwaysOnTop: (value) => ipcRenderer.invoke(IPC.windowSetAlwaysOnTop, value),
     getState: () => ipcRenderer.invoke(IPC.windowGetState),
     onCollapsedChange: (callback) => {

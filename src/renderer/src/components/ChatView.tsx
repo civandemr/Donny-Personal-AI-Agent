@@ -1,3 +1,4 @@
+import { coreStateFor, type DonnyCoreState } from '../lib/coreState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AIConfigState, ApprovalProposal, Conversation } from '@shared/types'
 import { ApprovalCard } from './ApprovalCard'
@@ -21,6 +22,7 @@ import {
 
 interface ChatViewProps {
   onClose: () => void
+  onCoreStateChange?: (state: DonnyCoreState) => void
 }
 
 function formatClock(iso: string): string {
@@ -34,7 +36,7 @@ interface UiMessage {
   createdAt: string
 }
 
-export function ChatView({ onClose }: ChatViewProps) {
+export function ChatView({ onClose, onCoreStateChange }: ChatViewProps) {
   const [config, setConfig] = useState<AIConfigState | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
@@ -55,6 +57,22 @@ export function ChatView({ onClose }: ChatViewProps) {
   const streamEvents = useRef(new ChatEventGate())
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+
+  // Publish presentation state from the existing active conversation only.
+  // No extra stream listener, provider call, or approval action is introduced.
+  useEffect(() => {
+    if (!onCoreStateChange) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const publish = () => {
+      const now = Date.now()
+      onCoreStateChange(coreStateFor({ streaming, proposals }, now))
+      const expiries = proposals.filter((p) => p.status === 'pending')
+        .map((p) => Date.parse(p.expiresAt)).filter((at) => at > now)
+      if (expiries.length) timer = setTimeout(publish, Math.min(Math.min(...expiries) - now + 1, 2_147_483_647))
+    }
+    publish()
+    return () => { if (timer) clearTimeout(timer) }
+  }, [streaming, proposals, onCoreStateChange])
 
   const ready = !!config?.configured && !!config.enabled && !!config.consent
   const activeConversation = useMemo(

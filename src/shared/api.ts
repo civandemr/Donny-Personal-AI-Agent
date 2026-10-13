@@ -28,7 +28,9 @@ import type {
   WindowBounds
 } from './types'
 
-export interface WindowState {
+import type { NativeLayoutState } from './windowLayout'
+
+export interface WindowState extends NativeLayoutState {
   isMaximized: boolean
   alwaysOnTop: boolean
   collapsed: boolean
@@ -83,6 +85,10 @@ export interface DonnyAPI {
     collapse(): void
     expand(): void
     setChatLayout(enabled: boolean): void
+    setPresentation(value: 'mini' | 'workspace'): void
+    setMiniPanel(open: boolean): void
+    setMiniEditor(open: boolean): void
+    onLayoutChange(callback: (state: NativeLayoutState) => void): () => void
     setAlwaysOnTop(value: boolean): Promise<boolean>
     getState(): Promise<WindowState>
     onCollapsedChange(callback: (collapsed: boolean) => void): () => void

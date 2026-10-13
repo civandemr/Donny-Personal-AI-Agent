@@ -77,6 +77,7 @@ export function QuickAdd({
           disabled={!title.trim()}
           className="ml-2 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-white/[0.08] hover:text-accent disabled:opacity-30"
           title="Add task"
+          aria-label="Add task"
         >
           <PlusIcon width={15} height={15} />
         </button>
@@ -88,6 +89,7 @@ export function QuickAdd({
           onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
+          aria-label={placeholder}
           className="h-8 w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-3"
         />
       </div>

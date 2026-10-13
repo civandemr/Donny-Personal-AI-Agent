@@ -35,8 +35,13 @@ import {
   isCollapsedWindow,
   isMaximized,
   setChatLayout,
+  setWindowPresentation,
+  setMiniPanel,
+  setMiniEditor,
+  getWindowLayout,
   toggleMaximize
 } from './window'
+import { isWindowPresentation } from '../shared/windowLayout'
 import { refreshTrayMenu } from './tray'
 import {
   addFeed,
@@ -255,7 +260,17 @@ export function registerIpc(): void {
   })
 
   on(IPC.windowSetChatLayout, (_e, enabled: boolean) => {
-    setChatLayout(enabled)
+    if (typeof enabled === 'boolean') setChatLayout(enabled)
+  })
+
+  on(IPC.windowSetPresentation, (_e, value: unknown) => {
+    if (isWindowPresentation(value)) setWindowPresentation(value)
+  })
+  on(IPC.windowSetMiniPanel, (_e, open: unknown) => {
+    if (typeof open === 'boolean') setMiniPanel(open)
+  })
+  on(IPC.windowSetMiniEditor, (_e, open: unknown) => {
+    if (typeof open === 'boolean') setMiniEditor(open)
   })
 
   handle(IPC.windowSetAlwaysOnTop, (_e, value: boolean) => {
@@ -268,6 +283,7 @@ export function registerIpc(): void {
   })
 
   handle(IPC.windowGetState, () => ({
+    ...getWindowLayout(),
     isMaximized: isMaximized(),
     collapsed: isCollapsedWindow(),
     alwaysOnTop: getMainWindow()?.isAlwaysOnTop() ?? false

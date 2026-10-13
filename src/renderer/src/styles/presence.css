@@ -1,0 +1,102 @@
+/* Approved Core + Mini study. Native shadow sits outside this opaque surface. */
+.app-shell { position: relative; background: var(--color-bg); }
+.mini-window {
+  --color-bg: #172031;
+  --color-surface: #142032;
+  --color-surface-2: #1d2b40;
+  --color-line: rgba(194, 215, 250, .1);
+  --color-ink: #f3f5fb;
+  --color-ink-2: #a8b6cc;
+  --color-ink-3: #8797b0;
+  --color-control-border: #52637c;
+  color: var(--color-ink);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 0 0, rgba(100,140,204,.17), transparent 70%), linear-gradient(115deg,#1d2b40 0,#162133 43%,#172031 100%);
+}
+/* Overlay keeps the continuous edge visible above the expanded panel's material. */
+.mini-window::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(182,208,252,.17), inset 0 1px 0 rgba(233,242,255,.16);
+}
+.mini-chrome { height: 26px; flex-shrink: 0; display: flex; align-items: center; padding: 0 13px 0 15px; gap: 8px; }
+.mini-chrome-space { flex: 1; }
+.mini-dev-marker { color: #b4a782; font-size: 9px; line-height: 12px; letter-spacing: .9px; font-weight: 500; }
+.mini-chrome .native-window-controls { gap: 7px; flex-shrink: 0; }
+.mini-chrome .native-window-controls > button { width: 11px; height: 11px; }
+.mini-chrome-button { width: 22px; height: 22px; display: grid; place-items: center; color: #899ab4; border-radius: 6px; cursor: pointer; }
+.mini-chrome-button:hover, .mini-chrome-button[aria-pressed='true'] { background: rgba(229,237,255,.08); color: #dce8ff; }
+.mini-chrome-button > span { font-size: 14px; line-height: 1; }
+.mini-presence { height: 100%; min-height: 0; display: flex; flex-direction: column; width: 100%; color: var(--color-ink); }
+.mini-presence-bar { display: flex; align-items: center; gap: 10px; flex-shrink: 0; height: 66px; padding: 0 14px 8px; }
+.mini-core-entry { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+.mini-presence-identity { flex: 1; min-width: 0; }
+.mini-presence-identity h1 { font-size: 13px; font-weight: 500; line-height: 19px; letter-spacing: -.15px; }
+.mini-presence-identity p { font-size: 11px; line-height: 17px; color: var(--color-ink-2); overflow-wrap: anywhere; }
+.donny-core { display: inline-block; position: relative; flex-shrink: 0; vertical-align: middle; }
+.donny-core img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.donny-core[data-state='thinking'] img { animation: donny-thinking 2.8s ease-in-out infinite; }
+.donny-core-approval { position: absolute; right: 0; bottom: 0; width: 25%; height: 25%; min-width: 8px; min-height: 8px; display: grid; place-items: center; border-radius: 50%; background: #c6b6f6; color: #142032; font-size: 9px; font-weight: 600; line-height: 1; }
+@keyframes donny-thinking { 50% { opacity: .72; } }
+.mini-chat-entry, .mini-actions-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 30px; cursor: pointer; }
+.mini-chat-entry { gap: 6px; padding: 0 10px; border-radius: 10px; font-size: 12px; line-height: 16px; background: linear-gradient(150deg,rgba(146,176,235,.13),rgba(132,154,221,.07)); box-shadow: inset 0 0 0 1px rgba(179,203,245,.11), inset 0 1px rgba(231,240,255,.05); }
+.mini-chat-entry svg { color: #c4d7f6; }
+.mini-chat-entry:hover { background: rgba(145,182,245,.19); }
+.mini-actions-toggle { width: 25px; border-radius: 8px; color: #a6b7cf; }
+.mini-actions-toggle:hover { background: rgba(205,225,255,.08); }
+.mini-actions-toggle svg { transition: transform var(--motion-fast); }
+.mini-actions-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.mini-secondary {
+  display: flex; flex-direction: column; min-height: 0; height: 284px; flex: 0 1 284px;
+  padding: 14px 16px 12px; background: linear-gradient(150deg,#142032,#111b2a);
+  border-top: 1px solid var(--color-line);
+}
+.mini-secondary[hidden] { display: none; }
+.mini-quick-actions { display: flex; flex-shrink: 0; }
+.mini-add-task { height: 35px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; background: rgba(145,168,211,.065); box-shadow: inset 0 0 0 1px rgba(205,223,255,.06); font-size: 12px; cursor: pointer; }
+.mini-add-task svg { color: #9db9e3; }
+.mini-add-task:hover { background: rgba(145,168,211,.13); }
+.mini-context-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; margin: 15px 0 3px; font-size: 12px; line-height: 17px; }
+.mini-context-heading h2 { font-weight: 500; }
+.mini-context-heading > span { font-size: 11px; color: var(--color-ink-3); }
+.mini-tasks-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 3px; margin: 0 -3px; }
+.mini-list-heading { font-size: 11px; color: var(--color-ink-2); line-height: 20px; margin-top: 6px; }
+.mini-task { position: relative; display: flex; align-items: center; gap: 10px; min-height: 55px; border-bottom: 1px solid rgba(184,205,238,.065); }
+.mini-task:last-child { border-bottom: 0; }
+.mini-task-content { min-width: 0; flex: 1; padding: 6px 0; text-align: left; cursor: pointer; border-radius: 3px; }
+.mini-task-content:hover .mini-task-title { text-decoration: underline; text-underline-offset: 3px; }
+.mini-task-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 18px; }
+.mini-task-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-3); font-size: 11px; line-height: 16px; }
+.mini-task-time { color: var(--color-ink-2); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Keep delete keyboard-accessible, reveal on row hover/focus without shifting text. */
+.mini-task-delete { position: absolute; right: 0; width: 24px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--color-ink-2); background: #1d2b40; opacity: 0; cursor: pointer; pointer-events: none; }
+.mini-task:hover .mini-task-delete, .mini-task:focus-within .mini-task-delete { opacity: 1; pointer-events: auto; }
+.mini-task:hover .mini-task-time, .mini-task:focus-within .mini-task-time { opacity: 0; }
+.mini-message { min-height: 0; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; padding: 12px 0; }
+.mini-message p { font-size: 13px; font-weight: 500; }
+.mini-message > span { font-size: 11px; color: var(--color-ink-2); }
+.mini-tasks-scroll .mini-message { min-height: 100%; }
+.mini-footer { flex-shrink: 0; height: 22px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; font-size: 10px; color: var(--color-ink-3); }
+.mini-footer button { color: #b6cae9; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.mini-footer button:hover { color: var(--color-ink); }
+.mini-rest-window { border-radius: 16px; }
+.mini-rest { height: 48px; display: flex; align-items: center; padding: 0 13px; gap: 10px; }
+.mini-rest .native-window-controls { gap: 6px; flex-shrink: 0; }
+.mini-rest .native-window-controls > button { height: 10px; width: 10px; }
+.mini-rest-name { font-size: 12px; font-weight: 500; letter-spacing: -.1px; white-space: nowrap; }
+.mini-rest-due { flex: 1; text-align: right; font-size: 11px; color: var(--color-ink-2); white-space: nowrap; }
+.mini-rest-add { width: 24px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: #a6b8d5; cursor: pointer; }
+.mini-rest-expand { display: flex; align-items: center; gap: 3px; color: #cedcf4; font-size: 11px; cursor: pointer; white-space: nowrap; }
+@media (max-width: 350px) {
+  .mini-presence-bar { gap: 7px; padding-left: 10px; padding-right: 10px; }
+  .mini-rest { gap: 7px; padding-left: 10px; padding-right: 10px; }
+  .mini-rest > .donny-core { display: none; }
+  .mini-secondary { padding-left: 12px; padding-right: 12px; }
+}
+@media (hover: none) {
+  .mini-task-delete { position: static; opacity: 1; pointer-events: auto; }
+  .mini-task:hover .mini-task-time, .mini-task:focus-within .mini-task-time { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .donny-core[data-state='thinking'] img { animation: none; }
+}

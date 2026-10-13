@@ -78,7 +78,7 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
 
   return (
     <Modal title={task ? 'Edit task' : 'New task'} onClose={onClose}>
-      <div className="space-y-4">
+      <div className="task-editor space-y-3">
         {task?.externalSource && (
           <div className="rounded-lg bg-white/[0.04] px-3 py-2 text-[11px] text-ink-3">
             Imported from {task.externalSource === 'brightspace' ? 'Brightspace' : 'an ICS file'}
@@ -118,36 +118,36 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Notes (optional)"
-          rows={3}
+          rows={2}
           className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-line-strong"
         />
 
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium text-ink-3">Priority</span>
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(PRIORITY_LABELS) as Priority[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPriority(p)}
+                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                  priority === p
+                    ? 'border-line-strong bg-white/[0.08] text-ink'
+                    : 'border-line text-ink-3 hover:text-ink-2'
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: PRIORITY_COLORS[p] }}
+                />
+                {PRIORITY_LABELS[p]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-ink-3">Priority</span>
-            <div className="flex flex-wrap gap-1.5">
-              {(Object.keys(PRIORITY_LABELS) as Priority[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPriority(p)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors ${
-                    priority === p
-                      ? 'border-line-strong bg-white/[0.08] text-ink'
-                      : 'border-line text-ink-3 hover:text-ink-2'
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: PRIORITY_COLORS[p] }}
-                  />
-                  {PRIORITY_LABELS[p]}
-                </button>
-              ))}
-            </div>
-          </label>
-
-          <div className="space-y-1.5">
             <span className="text-[11px] font-medium text-ink-3">Due date</span>
             <input
               type="date"
@@ -156,15 +156,19 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
                 setDueDate(e.target.value || null)
                 if (!e.target.value) setDueTime(null)
               }}
-              className="h-[34px] w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-line-strong"
+              className="h-[34px] w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none"
             />
+          </label>
+
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium text-ink-3">Due time</span>
             <div className="flex items-center gap-1.5">
               <input
                 type="time"
                 value={dueTime ?? ''}
                 disabled={!dueDate}
                 onChange={(e) => setDueTime(e.target.value || null)}
-                className="h-[30px] flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-line-strong disabled:opacity-40"
+                className="h-[34px] flex-1 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none disabled:opacity-40"
               />
               {dueTime && (
                 <button
@@ -231,7 +235,7 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
             <Button variant="subtle" size="md" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" size="md" onClick={() => void save()} disabled={saving}>
+            <Button size="md" className="task-editor-action" onClick={() => void save()} disabled={saving}>
               {task ? 'Save' : 'Add task'}
             </Button>
           </div>

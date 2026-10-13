@@ -1,7 +1,7 @@
 /** Shared traffic lights. Collapse/expand remain in their existing chrome positions. */
 export function NativeWindowControls({ collapsed = false }: { collapsed?: boolean }) {
   return (
-    <div className={collapsed ? 'flex h-3 items-center gap-2' : 'app-no-drag flex items-center gap-2'}>
+    <div className={collapsed ? 'native-window-controls flex h-3 items-center gap-2' : 'native-window-controls app-no-drag flex items-center gap-2'}>
       <button
         type="button"
         title="Hide"

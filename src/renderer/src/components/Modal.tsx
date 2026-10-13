@@ -25,7 +25,7 @@ export function Modal({ title, onClose, children, width = 420 }: ModalProps) {
       }}
     >
       <div
-        className="max-h-full w-full overflow-hidden rounded-2xl border border-line-strong bg-surface-2 shadow-2xl"
+        className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface-2 shadow-2xl"
         style={{ maxWidth: width }}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -38,7 +38,7 @@ export function Modal({ title, onClose, children, width = 420 }: ModalProps) {
             <XIcon width={15} height={15} />
           </button>
         </div>
-        <div className="overflow-y-auto p-4">{children}</div>
+        <div className="min-h-0 overflow-y-auto p-4">{children}</div>
       </div>
     </div>
   )

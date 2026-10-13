@@ -39,6 +39,10 @@ export const IPC = {
   windowExpand: 'window:expand',
   windowCollapsedChanged: 'window:collapsed',
   windowSetChatLayout: 'window:set-chat-layout',
+  windowSetPresentation: 'window:set-presentation',
+  windowSetMiniPanel: 'window:set-mini-panel',
+  windowSetMiniEditor: 'window:set-mini-editor',
+  windowLayoutChanged: 'window:layout-changed',
 
   appGetInfo: 'app:get-info',
   appQuit: 'app:quit',

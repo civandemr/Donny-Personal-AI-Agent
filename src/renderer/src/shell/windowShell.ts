@@ -1,8 +1,9 @@
+import type { NativeLayoutState } from '@shared/windowLayout'
 import type { DonnyAPI } from '@shared/api'
 import type { RequestedMode, WindowDimensions } from './mode'
 
 type WindowBridge = DonnyAPI['window']
-export interface ShellState extends WindowDimensions {
+export interface ShellState extends WindowDimensions, NativeLayoutState {
   collapsed: boolean
   chatOpen: boolean
   chatMounted: boolean
@@ -13,6 +14,7 @@ export interface ShellState extends WindowDimensions {
 export function createWindowShell(bridge: WindowBridge, viewport: Pick<Window, 'innerWidth' | 'innerHeight' | 'addEventListener' | 'removeEventListener'>) {
   let state: ShellState = {
     width: viewport.innerWidth, height: viewport.innerHeight,
+    layout: 'mini', miniPanelOpen: false,
     collapsed: false, chatOpen: false, chatMounted: false, requestedMode: 'auto'
   }
   const listeners = new Set<() => void>()
@@ -27,6 +29,11 @@ export function createWindowShell(bridge: WindowBridge, viewport: Pick<Window, '
     revision++
     update(collapsed ? { collapsed, chatOpen: false } : { collapsed })
   }
+  const layoutChanged = (native: NativeLayoutState) => {
+    revision++
+    update({ ...native, collapsed: native.layout === 'collapsed', chatOpen: native.layout === 'chat',
+      chatMounted: state.chatMounted || native.layout === 'chat' })
+  }
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) {
@@ -39,10 +46,11 @@ export function createWindowShell(bridge: WindowBridge, viewport: Pick<Window, '
       const resize = () => update({ width: viewport.innerWidth, height: viewport.innerHeight })
       viewport.addEventListener('resize', resize)
       const unsubscribe = bridge.onCollapsedChange(collapsedChanged)
+      const unsubscribeLayout = bridge.onLayoutChange(layoutChanged)
       const initialRevision = revision
       // Subscribe first; a late snapshot must never undo a newer event/action.
       void bridge.getState().then((snapshot) => {
-        if (active && revision === initialRevision) collapsedChanged(snapshot.collapsed)
+        if (active && revision === initialRevision) layoutChanged(snapshot)
       }).catch(() => { /* Keep event-driven state if the initial snapshot fails. */ })
       resize()
       stop = () => {
@@ -50,6 +58,7 @@ export function createWindowShell(bridge: WindowBridge, viewport: Pick<Window, '
         active = false
         viewport.removeEventListener('resize', resize)
         unsubscribe()
+        unsubscribeLayout()
         stop = undefined
       }
       return stop
@@ -64,14 +73,19 @@ export function createWindowShell(bridge: WindowBridge, viewport: Pick<Window, '
       expand() { bridge.expand() },
       openChat() {
         if (state.collapsed || state.chatOpen) return
+        revision++
         update({ chatMounted: true, chatOpen: true })
         bridge.setChatLayout(true)
       },
       closeChat() {
         if (!state.chatOpen) return
+        revision++
         update({ chatOpen: false })
         bridge.setChatLayout(false)
       },
+      setMiniPanel(open: boolean) { revision++; bridge.setMiniPanel(open) },
+      setMiniEditor(open: boolean) { bridge.setMiniEditor(open) },
+      setPresentation(value: 'mini' | 'workspace') { revision++; bridge.setPresentation(value) },
       // Reserved integration point; no new UI or persistence in Phase 1.
       requestMode(requestedMode: RequestedMode) { update({ requestedMode }) }
     }

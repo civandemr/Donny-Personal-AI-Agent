@@ -1,0 +1,8 @@
+@source "../../src/renderer/src";
+html, body { min-height: 100%; height: auto; overflow: auto; }
+body { background: radial-gradient(ellipse at 10% 100%,#435d8b,transparent 60%),radial-gradient(ellipse at 95% 5%,#423650,transparent 65%),#182537; padding:40px; }
+#preview-heading,#preview-size { width:fit-content; margin:0 auto 20px; color:#b8c4d7; font:11px/18px -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:.8px; }
+#preview-size { margin-top:20px;letter-spacing:0; }
+#native-frame { margin:auto;box-shadow:0 18px 32px -12px rgba(0,0,0,.63),0 4px 12px rgba(0,0,0,.2);border-radius:22px; }
+#root { height:100%; }
+.app-drag { -webkit-app-region:no-drag; }

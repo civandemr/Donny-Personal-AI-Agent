@@ -14,3 +14,11 @@ export function resolveMode(dimensions: WindowDimensions, requested: RequestedMo
   // need their own reviewed sizing/height policies and implementations first.
   return { layout, requested, capacity, effective, constrained: requested !== 'auto' && effective !== requested }
 }
+
+/** Native presentation selects the view; width only adapts an explicit Workspace. */
+export function resolveNativeMode(dimensions: WindowDimensions, native: import('@shared/windowLayout').NativeWindowLayout) {
+  const base = resolveMode(dimensions)
+  const layout: LegacyLayout = native === 'workspace' || native === 'chat'
+    ? dimensions.width < 980 ? 'medium' : 'full' : 'mini'
+  return { ...base, layout }
+}

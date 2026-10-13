@@ -1,3 +1,4 @@
+import type { DonnyCoreState } from '../lib/coreState'
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Course, Task } from '@shared/types'
@@ -21,6 +22,8 @@ export function AppShell() {
   const { state, resolution, actions } = useWindowShell()
   const { collapsed, chatOpen, chatMounted } = state
   const { collapse, expand, openChat, closeChat } = actions
+  const [coreState, setCoreState] = useState<DonnyCoreState>('idle')
+  const presence = resolution.layout === 'mini' && !collapsed && !chatOpen
   const [taskEditor, setTaskEditor] = useState<EditorState | null>(null)
   const [courseEditor, setCourseEditor] = useState<{ course?: Course } | null>(null)
   const [selectedDate, setSelectedDate] = useState<string>(todayISO())
@@ -31,6 +34,10 @@ export function AppShell() {
       setCourseEditor(null)
     }
   }, [collapsed])
+
+  useEffect(() => {
+    actions.setMiniEditor(!collapsed && !!(taskEditor || courseEditor))
+  }, [actions, collapsed, state.layout, taskEditor, courseEditor])
 
   const openNewTask = useCallback((dueDate?: string | null) => {
     setTaskEditor({ dueDate: dueDate ?? null })
@@ -55,27 +62,30 @@ export function AppShell() {
   } as CSSProperties
 
   return (
-    <div className={collapsed ? 'h-full w-full overflow-hidden' : 'flex h-full flex-col overflow-hidden'} style={accentStyle}>
+    <div className={collapsed ? 'app-shell mini-window mini-rest-window h-full w-full overflow-hidden' : `app-shell flex h-full flex-col overflow-hidden${presence ? ' mini-window' : ''}`} style={accentStyle}>
       <WindowChrome
         collapsed={collapsed}
+        presence={presence}
+        coreState={coreState}
+        onTogglePresentation={() => actions.setPresentation(presence ? 'workspace' : 'mini')}
         onCollapse={collapse}
         onExpand={expand}
         onOpenChat={openChat}
-        onAddTask={() => openNewTask()}
+        onAddTask={() => { expand(); openNewTask() }}
       />
 
       {chatMounted && (
         <div className={chatOpen && !collapsed ? 'min-h-0 flex-1' : 'hidden'}>
-          <ChatView onClose={closeChat} />
+          <ChatView onClose={closeChat} onCoreStateChange={setCoreState} />
         </div>
       )}
 
       {!collapsed && !chatOpen &&
-        (loading ? (
+        (loading && resolution.layout !== 'mini' ? (
         <div className="flex flex-1 items-center justify-center">
           <span className="text-[12px] text-ink-3">Loading…</span>
         </div>
-      ) : error ? (
+      ) : error && resolution.layout !== 'mini' ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <p className="text-[13px] text-ink-2">Something went wrong</p>
           <p className="text-[11px] text-ink-3">{error}</p>
@@ -91,6 +101,10 @@ export function AppShell() {
         <div className="min-h-0 flex-1">
           <ModeRouter
             layout={resolution.layout}
+            coreState={coreState}
+            actionsOpen={state.miniPanelOpen}
+            onToggleActions={() => actions.setMiniPanel(!state.miniPanelOpen)}
+            onOpenWorkspace={() => actions.setPresentation('workspace')}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
             onEditTask={openEditTask}

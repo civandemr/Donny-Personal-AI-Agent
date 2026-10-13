@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { resolveMode } from '../src/renderer/src/shell/mode'
+import { resolveMode, resolveNativeMode } from '../src/renderer/src/shell/mode'
 import { createWindowShell } from '../src/renderer/src/shell/windowShell'
 import { WindowChrome } from '../src/renderer/src/shell/WindowChrome'
 import { NativeWindowControls } from '../src/renderer/src/shell/NativeWindowControls'
@@ -32,11 +32,16 @@ test('requested experience survives constraints without changing the legacy rout
 function harness() {
   const calls: unknown[] = []
   const resizeListeners = new Set<() => void>()
+  const layoutListeners = new Set<(state: import('../src/shared/windowLayout').NativeLayoutState) => void>()
   const collapsedListeners = new Set<(value: boolean) => void>()
   let resolveSnapshot!: (value: WindowState) => void
   const snapshot = new Promise<WindowState>((resolve) => { resolveSnapshot = resolve })
   const bridge: DonnyAPI['window'] = {
     hide() {}, minimize() {}, toggleMaximize() {},
+    setPresentation(value) { calls.push(['presentation', value]) },
+    setMiniPanel(value) { calls.push(['panel', value]) },
+    setMiniEditor(value) { calls.push(['editor', value]) },
+    onLayoutChange(listener) { layoutListeners.add(listener); return () => { layoutListeners.delete(listener) } },
     collapse() { calls.push('collapse') },
     expand() { calls.push('expand') },
     setChatLayout(value) { calls.push(['chat', value]) },
@@ -53,8 +58,9 @@ function harness() {
     removeEventListener(_type: string, listener: () => void) { resizeListeners.delete(listener) }
   }
   const shell = createWindowShell(bridge, viewport as unknown as Window)
-  return { shell, calls, viewport, resizeListeners, collapsedListeners,
-    snapshot(collapsed: boolean) { resolveSnapshot({ collapsed, isMaximized: false, alwaysOnTop: false }) },
+  return { shell, calls, viewport, resizeListeners, collapsedListeners, layoutListeners,
+    layoutEvent(layout: import('../src/shared/windowLayout').NativeWindowLayout, miniPanelOpen = false) { layoutListeners.forEach((listener) => listener({ layout, miniPanelOpen })) },
+    snapshot(collapsed: boolean) { resolveSnapshot({ layout: collapsed ? 'collapsed' : 'mini', miniPanelOpen: false, collapsed, isMaximized: false, alwaysOnTop: false }) },
     collapseEvent(value: boolean) { collapsedListeners.forEach((listener) => listener(value)) },
     resize(width: number, height = 580) {
       viewport.innerWidth = width; viewport.innerHeight = height
@@ -163,4 +169,31 @@ test('WindowChrome routes collapse and expand to a single existing presentation'
   expanded.props.onCollapse(); expanded.props.onOpenChat()
   collapsed.props.onExpand(); collapsed.props.onAddTask()
   assert.deepEqual(calls, ['collapse', 'chat', 'expand', 'task'])
+})
+
+
+test('native presentation survives width changes and panel/chat round trips', async () => {
+  const h = harness(); const stop = h.shell.start()
+  h.shell.actions.setMiniPanel(true)
+  h.layoutEvent('mini-panel', true)
+  h.resize(1100)
+  assert.equal(resolveNativeMode(h.shell.getSnapshot(), h.shell.getSnapshot().layout).layout, 'mini')
+  h.shell.actions.openChat(); h.layoutEvent('chat', true)
+  assert.equal(h.shell.getSnapshot().chatMounted, true)
+  h.shell.actions.closeChat(); h.layoutEvent('mini-panel', true)
+  assert.equal(h.shell.getSnapshot().miniPanelOpen, true)
+  assert.equal(h.shell.getSnapshot().chatMounted, true)
+  h.shell.actions.setPresentation('workspace'); h.layoutEvent('workspace')
+  h.resize(400)
+  assert.equal(resolveNativeMode(h.shell.getSnapshot(), h.shell.getSnapshot().layout).layout, 'medium')
+  h.snapshot(false); await Promise.resolve()
+  assert.equal(h.shell.getSnapshot().layout, 'workspace', 'late initial response cannot overwrite a newer layout')
+  stop(); assert.equal(h.layoutListeners.size, 0)
+})
+
+test('late initial snapshot does not close a newly opened chat', async () => {
+  const h = harness(); const stop = h.shell.start()
+  h.shell.actions.openChat(); h.snapshot(false); await Promise.resolve()
+  assert.equal(h.shell.getSnapshot().chatOpen, true)
+  stop()
 })

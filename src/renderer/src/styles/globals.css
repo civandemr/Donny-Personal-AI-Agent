@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @import './tokens.css';
+@import './presence.css';
 
 :root {
   color-scheme: dark;
@@ -18,7 +19,7 @@ body,
 body {
   font-family: var(--font-sans);
   color: var(--color-ink);
-  background: var(--color-bg);
+  background: transparent;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   user-select: none;
@@ -232,6 +233,33 @@ button {
 :where(button, a[href], input, textarea, select, [tabindex], .ui-focus):focus-visible {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
+}
+
+/* Task Editor refinements (Donny 2.2). Scoped so shared primitives stay untouched. */
+.task-editor .task-editor-action {
+  border: 1px solid rgba(125, 190, 255, 0.3);
+  background: rgba(125, 190, 255, 0.18);
+  color: var(--color-ink);
+}
+.task-editor .task-editor-action:hover {
+  border-color: rgba(125, 190, 255, 0.45);
+  background: rgba(125, 190, 255, 0.28);
+}
+.task-editor .task-editor-action:active {
+  border-color: rgba(125, 190, 255, 0.4);
+  background: rgba(125, 190, 255, 0.22);
+}
+
+/* Thinner ice-blue focus indicator instead of the global ink (white) outline. */
+.task-editor :where(input, textarea, select):focus,
+.task-editor :where(input, textarea, select):focus-visible {
+  outline: none;
+  border-color: rgba(125, 190, 255, 0.45);
+  box-shadow: 0 0 0 2px rgba(125, 190, 255, 0.12);
+}
+.task-editor :where(button, [tabindex], a[href]):focus-visible {
+  outline: 1px solid rgba(125, 190, 255, 0.65);
+  outline-offset: 1px;
 }
 
 /* Opt-in containment; never impose a new sizing context on existing screens. */
