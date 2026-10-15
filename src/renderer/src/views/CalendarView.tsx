@@ -30,7 +30,7 @@ export function CalendarView({
 
   return (
     <div className="grid h-full grid-cols-1 gap-5 overflow-hidden p-5 lg:grid-cols-[1fr_300px]">
-      <div className="min-h-0 overflow-y-auto rounded-2xl border border-line bg-surface p-4">
+      <div className="donny-cal-card min-h-0 overflow-y-auto rounded-2xl border border-line bg-surface p-4">
         <Calendar
           tasks={tasks}
           courses={courses}
@@ -39,7 +39,7 @@ export function CalendarView({
         />
       </div>
 
-      <div className="flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-line bg-surface p-4">
+      <div className="donny-cal-panel flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-line bg-surface p-4">
         <div className="flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-ink">
             {isToday ? 'Today' : formatFullDate(parseISODate(selectedDate))}
@@ -60,7 +60,7 @@ export function CalendarView({
             : `${dayTasks.length} task${dayTasks.length === 1 ? '' : 's'}`}
         </div>
 
-        <div className="mt-2 flex-1">
+        <div className="donny-cal-tasks mt-2 flex-1">
           <TaskList
             tasks={dayTasks}
             onToggle={toggleTask}

@@ -175,6 +175,38 @@ test('workspace size is isolated from mini, editor, chat and collapsed bounds ac
   assert.deepEqual(workspaceRestart.window.getBounds(), resized)
 })
 
+test('narrow workspace widens for a requested page without clobbering the preferred dimensions', () => {
+  const saved = { x: 100, y: 120, width: 1040, height: 720 }
+  const h = harness(saved)
+  h.api.setWindowPresentation('workspace')
+  assert.deepEqual(h.window.getBounds(), saved)
+  // Dragging the workspace window below the surface threshold renders the
+  // conversation; the destination click must widen it back so the page shows.
+  h.window.setBounds({ ...saved, width: 600 }); h.flush()
+  assert.equal(h.window.getBounds().width, 600)
+  assert.deepEqual(h.saved(), saved, 'a sub-threshold resize is not stored as the Workspace preference')
+  h.api.setWindowPresentation('workspace'); h.flush()
+  const bounds = h.window.getBounds()
+  assert.ok(bounds.width >= 760, 'selecting a Workspace destination expands a narrow window')
+  assert.deepEqual(h.saved(), saved, 'automatic expansion never overwrites the preferred Workspace dimensions')
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 1920 && bounds.y >= 0 && bounds.y + bounds.height <= 1080)
+  // A repeated request is a no-op once the window is wide again (no resize loop).
+  h.api.setWindowPresentation('workspace')
+  assert.deepEqual(h.window.getBounds(), bounds)
+})
+
+test('narrow workspace expansion respects the display work area on small screens', () => {
+  const saved = { x: 20, y: 20, width: 1040, height: 720 }
+  const h = harness(saved, { x: 0, y: 0, width: 640, height: 480 })
+  h.api.setWindowPresentation('workspace')
+  h.window.setBounds({ x: 20, y: 20, width: 560, height: 460 }); h.flush()
+  h.api.setWindowPresentation('workspace'); h.flush()
+  const bounds = h.window.getBounds()
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 640)
+  assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 480)
+  assert.ok(h.window.minimum[0] <= bounds.width && h.window.maximum[0] >= bounds.width)
+})
+
 test('editor gets bounded vertical room and returns to the underlying panel or compact state', () => {
   for (const panel of [false, true]) {
     const h = harness(); h.api.setMiniPanel(panel); h.api.setMiniEditor(true)

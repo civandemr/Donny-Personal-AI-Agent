@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { resolveMode, resolveNativeMode } from '../src/renderer/src/shell/mode'
 import { createWindowShell } from '../src/renderer/src/shell/windowShell'
 import { WindowChrome } from '../src/renderer/src/shell/WindowChrome'
+import { AssistantPanelToggle } from '../src/renderer/src/components/TitleBar'
 import { NativeWindowControls } from '../src/renderer/src/shell/NativeWindowControls'
 import type { DonnyAPI, WindowState } from '../src/shared/api'
 
@@ -156,6 +157,34 @@ test('chrome has exactly the existing controls, explicit accessible names, and n
   } finally { delete (globalThis as unknown as { window?: unknown }).window }
 })
 
+
+test('assistant panel toggle is compact, labelled and pressed-state aware', () => {
+  const calls: string[] = []
+  const closed = AssistantPanelToggle({ open: false, onToggle: () => calls.push('toggle') })
+  const closedHtml = renderToStaticMarkup(closed)
+  assert.match(closedHtml, /donny-assistant-button/)
+  assert.match(closedHtml, /donny-assistant-mark/, 'the Donny mark is shown')
+  assert.match(closedHtml, />Assistant</)
+  assert.match(closedHtml, /aria-label="Show Assistant"/)
+  assert.match(closedHtml, /title="Show Assistant"/)
+  assert.match(closedHtml, /aria-pressed="false"/)
+  assert.doesNotMatch(closedHtml, /Ask Donny/, 'the prominent CTA is gone')
+
+  const openHtml = renderToStaticMarkup(AssistantPanelToggle({ open: true, onToggle: () => calls.push('toggle') }))
+  assert.match(openHtml, /aria-label="Hide Assistant"/)
+  assert.match(openHtml, /aria-pressed="true"/)
+
+  closed.props.onClick(); closed.props.onClick()
+  assert.deepEqual(calls, ['toggle', 'toggle'])
+})
+
+test('WindowChrome forwards the shared assistant toggle to the title bar', () => {
+  const el = WindowChrome({ collapsed: false, onCollapse() {}, onExpand() {}, onOpenChat() {}, onAddTask() {}, assistantOpen: true, onToggleAssistant() {} })
+  assert.equal(el.props.assistantOpen, true)
+  assert.equal(typeof el.props.onToggleAssistant, 'function')
+  const collapsed = WindowChrome({ collapsed: true, onCollapse() {}, onExpand() {}, onOpenChat() {}, onAddTask() {} })
+  assert.notEqual(collapsed.type, el.type)
+})
 
 test('WindowChrome routes collapse and expand to a single existing presentation', () => {
   const calls: string[] = []

@@ -27,8 +27,8 @@ const NAV: { id: View; label: string; icon: (p: { width: number; height: number 
   { id: 'chat', label: 'Chat', icon: (p) => <ChatIcon {...p} /> },
   { id: 'tasks', label: 'Tasks', icon: (p) => <InboxIcon {...p} /> },
   { id: 'calendar', label: 'Calendar', icon: (p) => <CalendarIcon {...p} /> },
-  { id: 'courses', label: 'Courses', icon: (p) => <BookIcon {...p} /> },
-  { id: 'stats', label: 'Stats', icon: (p) => <ChartIcon {...p} /> },
+  { id: 'courses', label: 'Spaces', icon: (p) => <BookIcon {...p} /> },
+  { id: 'stats', label: 'AI Usage', icon: (p) => <ChartIcon {...p} /> },
   { id: 'settings', label: 'Settings', icon: (p) => <GearIcon {...p} /> }
 ]
 

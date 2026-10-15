@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '@shared/spaces'
 import { useState } from 'react'
 import type { Category, Priority, Task } from '@shared/types'
 import { useStore } from '../store'
@@ -48,7 +49,7 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
           notes,
           priority,
           category,
-          courseId: category === 'academic' ? courseId : null,
+          courseId: courseId,
           dueDate: dueDate || null,
           dueTime: dueDate ? dueTime : null
         })
@@ -58,7 +59,7 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
           notes,
           priority,
           category,
-          courseId: category === 'academic' ? courseId : null,
+          courseId: courseId,
           dueDate: dueDate || null,
           dueTime: dueDate ? dueTime : null
         })
@@ -203,18 +204,18 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
           </div>
         </div>
 
-        {category === 'academic' && (
+        {(
           <label className="block space-y-1.5">
-            <span className="text-[11px] font-medium text-ink-3">Course</span>
+            <span className="text-[11px] font-medium text-ink-3">Space</span>
             <select
               value={courseId ?? ''}
               onChange={(e) => setCourseId(e.target.value ? Number(e.target.value) : null)}
               className="h-[34px] w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-line-strong"
             >
-              <option value="">No course</option>
+              <option value="">{SPACE_COPY.unassigned}</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} — {c.name}
+                  {c.code ? `${c.code} — ${c.name}` : c.name}
                 </option>
               ))}
             </select>

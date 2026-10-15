@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '@shared/spaces'
 import { useState } from 'react'
 import type { ApprovalProposal, Category, Priority, ProposalStatus, TaskPatchFields } from '@shared/types'
 import { useStore } from '../store'
@@ -15,6 +16,7 @@ interface ApprovalCardProps {
 }
 
 const ACTION_LABEL: Record<ApprovalProposal['actionType'], string> = {
+  create_space: 'Create Space',
   create_task: 'Create task',
   update_task: 'Update task',
   complete_task: 'Complete task'
@@ -52,7 +54,7 @@ export function ApprovalCard({ proposal, onChanged }: ApprovalCardProps) {
     if (courseId == null) return null
     const course = courses.find((c) => c.id === courseId)
     if (!course) return null
-    return course.code ? `${course.code} — ${course.name}` : course.name
+    return course.code ? `${course.code || course.name} — ${course.name}` : course.name
   }
   const rows = approvalChangeRows(proposal, labelCourse)
 
@@ -171,7 +173,7 @@ export function ApprovalCard({ proposal, onChanged }: ApprovalCardProps) {
                   Cancel
                 </Button>
               </>
-            ) : (
+            ) : proposal.actionType !== 'create_space' && (
               <Button variant="subtle" size="sm" onClick={startEdit} disabled={busy}>
                 <PencilIcon width={12} height={12} />
                 Edit
@@ -296,18 +298,18 @@ function EditForm({ isComplete, draft, courses, onChange }: EditFormProps) {
         </label>
       </div>
 
-      {draft.category === 'academic' && (
+      {(
         <label className="block space-y-1">
-          <span className="text-[10px] font-medium uppercase tracking-wide text-ink-3">Course</span>
+          <span className="text-[10px] font-medium uppercase tracking-wide text-ink-3">Space</span>
           <select
             value={draft.courseId ?? ''}
             onChange={(e) => update({ courseId: e.target.value ? Number(e.target.value) : null })}
             className="h-[32px] w-full rounded-lg border border-line bg-surface px-2 text-[12px] text-ink outline-none focus:border-line-strong"
           >
-            <option value="">No course</option>
+            <option value="">{SPACE_COPY.unassigned}</option>
             {courses.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.code} — {c.name}
+                {c.code ? `${c.code} — ${c.name}` : c.name}
               </option>
             ))}
           </select>

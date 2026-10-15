@@ -138,7 +138,7 @@ export function ProfilePanel() {
       </label>
 
       <label className="block space-y-1">
-        <span className="text-[11px] font-medium text-ink-2">University</span>
+        <span className="text-[11px] font-medium text-ink-2">University or organization (optional)</span>
         <input
           value={draft.university}
           maxLength={120}

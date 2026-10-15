@@ -50,7 +50,7 @@ export function MiniPresence({ tasks, courses, loading, error, onRetry, onToggle
         <button className="mini-task-content" type="button" onClick={() => onEdit(task)} aria-label={`Edit ${task.title}`}>
           <span className="mini-task-title">{task.title}</span>
           <span className="mini-task-meta">
-            {course && <span>{course.code} · </span>}
+            {course && <span>{course.code || course.name} · </span>}
             {task.dueDate && <span>{relativeDueLabel(task.dueDate)}</span>}
             {task.externalSource && <span> · {task.externalSource === 'brightspace' ? 'D2L' : 'ICS'}</span>}
           </span>

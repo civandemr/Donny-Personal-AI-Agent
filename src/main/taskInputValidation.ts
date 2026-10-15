@@ -85,7 +85,7 @@ function readCourseId(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
     throw new Error('courseId must be a positive integer or null')
   }
-  if (!getCourse(value)) throw new Error(`Unknown course: ${value}`)
+  if (!getCourse(value)) throw new Error(`Unknown Space: ${value}`)
   return value
 }
 

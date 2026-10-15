@@ -12,7 +12,7 @@ import type {
 } from '../../shared/types'
 import { getDb } from '../db'
 import * as tasks from '../db/tasks'
-import { getCourse } from '../db/courses'
+import { createCourse, validateSpace, assertUniqueSpaceName, getCourse } from '../db/courses'
 import { hasActionIntent, hasExplicitDuplicateIntent } from './intent'
 import { consumeProposalPermit, type ProposalPermit } from './proposalPermit'
 
@@ -34,7 +34,7 @@ import { consumeProposalPermit, type ProposalPermit } from './proposalPermit'
 /** Pending proposals expire after 30 minutes. */
 export const PROPOSAL_TTL_MS = 30 * 60 * 1000
 
-const VALID_ACTIONS = new Set<TaskActionType>(['create_task', 'update_task', 'complete_task'])
+const VALID_ACTIONS = new Set<TaskActionType>(['create_task', 'update_task', 'complete_task', 'create_space'])
 const VALID_PRIORITIES = new Set<Priority>(['urgent', 'high', 'medium', 'low'])
 const VALID_CATEGORIES = new Set<Category>(['academic', 'personal'])
 const MAX_TITLE = 200
@@ -122,6 +122,10 @@ export function validateFields(
     throw new Error('Action fields must be an object')
   }
   const input = raw as Record<string, unknown>
+  if (actionType === 'create_space') {
+    if (Object.keys(input).some(k => !['name', 'color'].includes(k))) throw new Error('Unsupported Space field')
+    return validateSpace(input)
+  }
   const allowed: readonly string[] =
     actionType === 'complete_task' ? COMPLETE_KEYS : actionType === 'create_task' ? CREATE_KEYS : UPDATE_KEYS
   for (const key of Object.keys(input)) {
@@ -164,7 +168,7 @@ export function validateFields(
       if (typeof input.courseId !== 'number' || !Number.isInteger(input.courseId) || input.courseId <= 0) {
         throw new Error('courseId must be a positive integer or null')
       }
-      if (!getCourse(input.courseId)) throw new Error(`Unknown course: ${input.courseId}`)
+      if (!getCourse(input.courseId)) throw new Error(`Unknown space: ${input.courseId}`)
       out.courseId = input.courseId
     }
   }
@@ -215,6 +219,7 @@ function courseLabelFor(courseId: number | null | undefined): string | null {
 }
 
 function buildSummary(actionType: TaskActionType, fields: TaskPatchFields, before: TaskSnapshot | null, courseLabel: string | null): string {
+  if (actionType === 'create_space') return `Create Space: ${fields.name} · ${fields.color}`
   if (actionType === 'create_task') {
     const bits = [fields.title ?? 'Untitled']
     if (courseLabel) bits.push(courseLabel)
@@ -229,7 +234,7 @@ function buildSummary(actionType: TaskActionType, fields: TaskPatchFields, befor
   for (const key of Object.keys(fields) as (keyof TaskPatchFields)[]) {
     if (key === 'title') changes.push('title')
     else if (key === 'dueDate' || key === 'dueTime') changes.push('schedule')
-    else changes.push(key)
+    else changes.push(key === 'courseId' ? 'Space' : key)
   }
   return `Update task: ${name} (${[...new Set(changes)].join(', ')})`
 }
@@ -371,7 +376,7 @@ export function formatApprovalHistory(items: ProposalHistoryItem[]): string {
           ? `task #${i.executedTaskId}`
           : i.taskId != null
             ? `task #${i.taskId}`
-            : 'new task'
+            : i.actionType === 'create_space' ? 'new Space' : 'new task'
       const when = i.resolvedAt ? `${i.createdAt} → ${i.resolvedAt}` : i.createdAt
       return `- [${i.status}] ${i.actionType} ${target} — ${i.summary} (${when})`
     })
@@ -468,6 +473,8 @@ export function createProposal(input: CreateProposalInput): ApprovalProposal {
     throw new Error(`Unsupported action: ${input.actionType}`)
   }
 
+  if (input.actionType === 'create_space' && !input.authorization) throw new Error('Space proposals require user-only authorization')
+
   const explicitDuplicate =
     input.explicitDuplicate ??
     (input.requestText !== undefined ? hasExplicitDuplicateIntent(input.requestText) : false)
@@ -475,7 +482,7 @@ export function createProposal(input: CreateProposalInput): ApprovalProposal {
   let before: TaskSnapshot | null = null
   let taskId: number | null = null
 
-  if (input.actionType !== 'create_task') {
+  if (input.actionType !== 'create_task' && input.actionType !== 'create_space') {
     if (typeof input.taskId !== 'number' || !Number.isInteger(input.taskId) || input.taskId <= 0) {
       throw new Error('A valid taskId is required for this action')
     }
@@ -502,6 +509,7 @@ export function createProposal(input: CreateProposalInput): ApprovalProposal {
     requireTitle: input.actionType === 'create_task'
   })
   assertEffectiveSchedule(fields, before)
+  if (input.actionType === 'create_space') assertUniqueSpaceName(fields.name!)
 
   if (input.actionType === 'create_task' && fields.title === undefined) {
     throw new Error('title is required')
@@ -698,7 +706,7 @@ export function approveProposal(id: string, edits?: unknown): ApprovalResult {
   // or corrupt we cannot guarantee integrity, so we refuse to execute rather
   // than silently skip the stale-update check.
   const before = row.before ? parseObjectField<TaskSnapshot | null>(row.before, null) : null
-  if (actionType !== 'create_task') {
+  if (actionType !== 'create_task' && actionType !== 'create_space') {
     if (!before || !Number.isInteger(before.id) || typeof before.title !== 'string') {
       return { ok: false, proposal: markProposalFailed(id, CORRUPT_PROPOSAL), error: CORRUPT_PROPOSAL }
     }
@@ -723,6 +731,15 @@ export function approveProposal(id: string, edits?: unknown): ApprovalResult {
       .run(now, id)
     if (Number(guard.changes) !== 1) throw new ProposalConflictError('This proposal was already resolved')
 
+    if (actionType === 'create_space') {
+      if (row.task_id !== null || row.before !== null) throw new Error(CORRUPT_PROPOSAL)
+      const course = createCourse({ name: fields.name!, color: fields.color! })
+      if (course.name !== fields.name || course.color !== fields.color) throw new Error('Space verification failed')
+      db.prepare('UPDATE approvals SET fields = ?, summary = ? WHERE id = ?')
+        .run(JSON.stringify(fields), executedSummary, id)
+      db.exec('COMMIT;')
+      return { ok: true, proposal: mapRow(getRow(id)!), course }
+    }
     let task: Task
     if (actionType === 'create_task') {
       // A task may have been created since the card was prepared (including
@@ -789,7 +806,8 @@ export function parseProposalToolArgs(
   args: Record<string, unknown>
 ): CreateProposalInput {
   let actionType: TaskActionType
-  if (toolName === 'propose_create_task') actionType = 'create_task'
+  if (toolName === 'propose_create_space') actionType = 'create_space'
+  else if (toolName === 'propose_create_task') actionType = 'create_task'
   else if (toolName === 'propose_update_task') actionType = 'update_task'
   else if (toolName === 'propose_complete_task') actionType = 'complete_task'
   else throw new Error(`Unknown proposal tool: ${toolName}`)
@@ -804,6 +822,7 @@ export function parseProposalToolArgs(
 }
 
 export const PROPOSAL_TOOL_NAMES = new Set([
+  'propose_create_space',
   'propose_create_task',
   'propose_update_task',
   'propose_complete_task'

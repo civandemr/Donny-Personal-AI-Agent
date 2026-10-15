@@ -218,12 +218,14 @@ export type ChatStreamEvent =
 
 // ---- AI Actions & Approval System (Donny 2.1A) ----
 
-export type TaskActionType = 'create_task' | 'update_task' | 'complete_task'
+export type TaskActionType = 'create_task' | 'update_task' | 'complete_task' | 'create_space'
 
 export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'failed' | 'expired'
 
 /** Fields that an AI action may propose. `null` clears an optional value. */
 export interface TaskPatchFields {
+  name?: string
+  color?: string
   title?: string
   notes?: string
   priority?: Priority
@@ -271,6 +273,7 @@ export interface ApprovalResult {
   ok: boolean
   proposal: ApprovalProposal
   task?: Task
+  course?: Course
   error?: string
 }
 

@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '@shared/spaces'
 import { useState } from 'react'
 import type { Course } from '@shared/types'
 import { useStore } from '../store'
@@ -17,12 +18,12 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
   const [code, setCode] = useState(course?.code ?? '')
   const [instructor, setInstructor] = useState(course?.instructor ?? '')
   const [brightspaceUrl, setBrightspaceUrl] = useState(course?.brightspaceUrl ?? '')
-  const [color, setColor] = useState(course?.color ?? COURSE_COLORS[0])
+  const [color, setColor] = useState(course?.color ?? SPACE_COPY.defaultColor)
   const [error, setError] = useState<string | null>(null)
 
   const save = async (): Promise<void> => {
     if (!name.trim()) {
-      setError('Course name is required')
+      setError(SPACE_COPY.nameRequired)
       return
     }
     try {
@@ -33,7 +34,7 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
       }
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save course')
+      setError(err instanceof Error ? err.message : 'Failed to save space')
     }
   }
 
@@ -44,11 +45,11 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
   }
 
   return (
-    <Modal title={course ? 'Edit course' : 'New course'} onClose={onClose} width={400}>
+    <Modal title={course ? 'Edit space' : 'New space'} onClose={onClose} width={400}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-ink-3">Course code</span>
+            <span className="text-[11px] font-medium text-ink-3">Code (optional)</span>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -57,7 +58,7 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
             />
           </label>
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-ink-3">Instructor</span>
+            <span className="text-[11px] font-medium text-ink-3">Instructor (academic, optional)</span>
             <input
               value={instructor}
               onChange={(e) => setInstructor(e.target.value)}
@@ -68,7 +69,7 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
         </div>
 
         <label className="block space-y-1.5">
-          <span className="text-[11px] font-medium text-ink-3">Course name</span>
+          <span className="text-[11px] font-medium text-ink-3">Space name</span>
           <input
             autoFocus
             value={name}
@@ -76,7 +77,7 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
             onKeyDown={(e) => {
               if (e.key === 'Enter') void save()
             }}
-            placeholder="Introduction to Computer Science"
+            placeholder={SPACE_COPY.examples}
             className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px] text-ink outline-none focus:border-line-strong"
           />
         </label>
@@ -127,7 +128,7 @@ export function CourseEditor({ course, onClose }: CourseEditorProps) {
               Cancel
             </Button>
             <Button variant="primary" size="md" onClick={() => void save()}>
-              {course ? 'Save' : 'Add course'}
+              {course ? 'Save' : 'Add space'}
             </Button>
           </div>
         </div>

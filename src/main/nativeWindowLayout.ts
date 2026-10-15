@@ -1,6 +1,6 @@
 import type { BrowserWindow, Rectangle } from 'electron'
 import {
-  COLLAPSED_HEIGHT, MINI_HEIGHT, MINI_WIDTH, MINI_PANEL_HEIGHT, MINI_EDITOR_HEIGHT,
+  COLLAPSED_HEIGHT, MINI_HEIGHT, MINI_WIDTH, MINI_PANEL_HEIGHT, MINI_EDITOR_HEIGHT, WORKSPACE_MIN_WIDTH,
   type NativeLayoutState, type NativeWindowLayout
 } from '../shared/windowLayout'
 
@@ -47,7 +47,16 @@ export class NativeWindowLayoutController {
 
   initialize(): void {
     const workspace = this.prefs.read('windowPresentation') === 'workspace'
-    this.apply(workspace ? 'workspace' : 'mini', workspace ? this.workspace : this.mini)
+    this.apply(workspace ? 'workspace' : 'mini', workspace ? this.preferredWorkspace() : this.mini)
+  }
+
+  /**
+   * Workspace orientation must never resolve to the conversation surface, so a
+   * stored/observed Workspace width below the surface threshold is widened. The
+   * stored preference itself is left intact.
+   */
+  private preferredWorkspace(): Rect {
+    return { ...this.workspace, width: Math.max(this.workspace.width, WORKSPACE_MIN_WIDTH) }
   }
 
   private fit(bounds: Rect): Rect {
@@ -84,8 +93,13 @@ export class NativeWindowLayoutController {
     const bounds = this.win.getBounds()
     if (this.applied && same(bounds, this.applied)) return
     if (this.layout === 'workspace') {
-      this.workspace = this.win.isMaximized() ? this.win.getNormalBounds() : bounds
-      this.prefs.saveWorkspace(this.workspace)
+      // A sub-threshold Workspace window is really showing the conversation
+      // surface; keep the user's last real Workspace dimensions as preferred.
+      const next = this.win.isMaximized() ? this.win.getNormalBounds() : bounds
+      if (next.width >= WORKSPACE_MIN_WIDTH) {
+        this.workspace = next
+        this.prefs.saveWorkspace(next)
+      }
     } else if (this.layout === 'mini' || this.layout === 'mini-panel') {
       this.mini = { ...bounds, height: MINI_HEIGHT }
       this.prefs.write('miniWindowBounds', JSON.stringify(this.mini))
@@ -103,10 +117,15 @@ export class NativeWindowLayoutController {
   }
 
   setPresentation(presentation: 'mini' | 'workspace'): void {
-    if (this.layout === presentation && !(presentation === 'mini' && this.panelOpen)) return
+    const isWorkspace = presentation === 'workspace'
+    // A Workspace window dragged below the surface threshold still reports the
+    // Workspace layout while rendering the conversation. Selecting a Workspace
+    // destination must widen it back so the requested page is actually shown.
+    const widenNarrowWorkspace = isWorkspace && this.layout === 'workspace' && this.win.getBounds().width < WORKSPACE_MIN_WIDTH
+    if (this.layout === presentation && !widenNarrowWorkspace && !(presentation === 'mini' && this.panelOpen)) return
     this.remember()
     // Preserve the previous workspace even before its debounce has fired.
-    if (this.layout === 'workspace') {
+    if (this.layout === 'workspace' && this.win.getBounds().width >= WORKSPACE_MIN_WIDTH) {
       this.workspace = this.win.isMaximized() ? this.win.getNormalBounds() : this.win.getBounds()
       this.prefs.saveWorkspace(this.workspace)
     }
@@ -115,7 +134,7 @@ export class NativeWindowLayoutController {
     this.panelOpen = false
     this.editorOpen = false
     this.prefs.write('windowPresentation', presentation)
-    this.apply(presentation, presentation === 'mini' ? this.mini : this.workspace)
+    this.apply(presentation, isWorkspace ? this.preferredWorkspace() : this.mini)
   }
 
   setPanel(open: boolean): void {

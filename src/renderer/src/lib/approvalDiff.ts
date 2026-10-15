@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '../../../shared/spaces'
 import type { ApprovalProposal, Category, Priority, TaskPatchFields } from '../../../shared/types'
 
 /**
@@ -9,7 +10,7 @@ import type { ApprovalProposal, Category, Priority, TaskPatchFields } from '../.
  */
 
 export interface ApprovalChangeRow {
-  key: 'title' | 'dueDate' | 'dueTime' | 'priority' | 'category' | 'courseId' | 'notes' | 'completed'
+  key: 'name' | 'color' | 'title' | 'dueDate' | 'dueTime' | 'priority' | 'category' | 'courseId' | 'notes' | 'completed'
   label: string
   from: string
   to: string
@@ -30,12 +31,12 @@ const CATEGORY_LABEL: Record<Category, string> = {
 }
 
 const NOT_SET = 'Not set'
-const NO_COURSE = 'No course'
+const NO_COURSE = SPACE_COPY.unassigned
 const NO_NOTES = '—'
 
 function courseText(courseId: number | null | undefined, labeler: CourseLabeler): string {
   if (courseId == null) return NO_COURSE
-  return labeler(courseId) ?? `Course #${courseId}`
+  return labeler(courseId) ?? `Space #${courseId}`
 }
 
 function dateText(value: string | null | undefined): string {
@@ -62,6 +63,7 @@ function categoryText(value: Category): string {
 export function buildEditDraft(proposal: ApprovalProposal): TaskPatchFields {
   const { actionType, fields, before } = proposal
 
+  if (actionType === 'create_space') return { name: fields.name, color: fields.color }
   if (actionType === 'create_task') return { ...fields }
 
   if (actionType === 'complete_task') {
@@ -89,6 +91,10 @@ export function approvalChangeRows(
 ): ApprovalChangeRow[] {
   const { actionType, fields, before } = proposal
 
+  if (actionType === 'create_space') return [
+    { key: 'name', label: 'Name', from: '', to: fields.name ?? '' },
+    { key: 'color', label: 'Color', from: '', to: fields.color ?? '' }
+  ]
   if (actionType === 'create_task') {
     const rows: ApprovalChangeRow[] = [{ key: 'title', label: 'Title', from: '', to: fields.title ?? '' }]
     if (fields.dueDate !== undefined) {
@@ -104,7 +110,7 @@ export function approvalChangeRows(
       rows.push({ key: 'category', label: 'Category', from: '', to: categoryText(fields.category) })
     }
     if (fields.courseId !== undefined) {
-      rows.push({ key: 'courseId', label: 'Course', from: '', to: courseText(fields.courseId, labeler) })
+      rows.push({ key: 'courseId', label: 'Space', from: '', to: courseText(fields.courseId, labeler) })
     }
     if (fields.notes !== undefined) {
       rows.push({ key: 'notes', label: 'Notes', from: '', to: fields.notes || NO_NOTES })
@@ -161,7 +167,7 @@ export function approvalChangeRows(
   if (fields.courseId !== undefined && (fields.courseId ?? null) !== before.courseId) {
     rows.push({
       key: 'courseId',
-      label: 'Course',
+      label: 'Space',
       from: courseText(before.courseId, labeler),
       to: courseText(fields.courseId, labeler)
     })

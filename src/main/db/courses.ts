@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '../../shared/spaces'
 import type { Course, CourseInput, CoursePatch } from '../../shared/types'
 import { getDb } from './index'
 
@@ -30,7 +31,24 @@ export function listCourses(): Course[] {
   return rows.map(mapCourse)
 }
 
+export function validateSpace(input: { name?: unknown; color?: unknown }): { name: string; color: string } {
+  if (typeof input.name !== 'string' || !input.name.trim()) throw new Error(SPACE_COPY.nameRequired)
+  const name = input.name.trim()
+  if (name.length > 200) throw new Error('Space name is too long')
+  const color = input.color === undefined ? SPACE_COPY.defaultColor : input.color
+  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Space color must be a six-digit hex color')
+  return { name, color }
+}
+
+export function assertUniqueSpaceName(name: string, exceptId?: number): void {
+  if (listCourses().some(c => c.id !== exceptId && c.name.trim().toLowerCase() === name.trim().toLowerCase())) {
+    throw new Error('A Space with this name already exists')
+  }
+}
+
 export function createCourse(input: CourseInput): Course {
+  const valid = validateSpace(input)
+  assertUniqueSpaceName(valid.name)
   const db = getDb()
   const now = new Date().toISOString()
   const result = db
@@ -38,9 +56,9 @@ export function createCourse(input: CourseInput): Course {
       'INSERT INTO courses (name, code, color, instructor, brightspace_url, created_at) VALUES (?, ?, ?, ?, ?, ?)'
     )
     .run(
-      input.name.trim(),
+      valid.name,
       (input.code ?? '').trim(),
-      input.color ?? '#818cf8',
+      valid.color,
       (input.instructor ?? '').trim(),
       (input.brightspaceUrl ?? '').trim(),
       now
@@ -57,7 +75,7 @@ export function getCourse(id: number): Course | undefined {
 
 export function updateCourse(id: number, patch: CoursePatch): Course {
   const current = getCourse(id)
-  if (!current) throw new Error(`Course ${id} not found`)
+  if (!current) throw new Error(`Space ${id} not found`)
 
   const next: Course = {
     id,
@@ -71,7 +89,8 @@ export function updateCourse(id: number, patch: CoursePatch): Course {
         : current.brightspaceUrl,
     createdAt: current.createdAt
   }
-  if (!next.name) throw new Error('Course name is required')
+  validateSpace(next)
+  if (patch.name !== undefined) assertUniqueSpaceName(next.name, id)
 
   getDb()
     .prepare(

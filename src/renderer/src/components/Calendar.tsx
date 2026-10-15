@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Course, Task } from '@shared/types'
 import {
   addMonths,
@@ -9,6 +9,7 @@ import {
   todayISO
 } from '../lib/date'
 import { ChevronLeftIcon, ChevronRightIcon } from './Icon'
+import { TimeNavigator } from './TimeNavigator'
 
 interface CalendarProps {
   tasks: Task[]
@@ -24,6 +25,21 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
     const d = parseISODate(todayISO())
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
+
+  const [navOpen, setNavOpen] = useState(false)
+  const [navAnchor, setNavAnchor] = useState({ top: 0, left: 0 })
+  const headingRef = useRef<HTMLButtonElement>(null)
+
+  const openNav = () => {
+    const rect = headingRef.current?.getBoundingClientRect()
+    if (rect) setNavAnchor({ top: rect.bottom + 6, left: rect.left })
+    setNavOpen(true)
+  }
+
+  const jumpToMonth = (d: Date) => {
+    setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
+    setNavOpen(false)
+  }
 
   const courseById = useMemo(() => {
     const map = new Map<number, Course>()
@@ -56,14 +72,23 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
   const today = todayISO()
 
   return (
-    <div className="space-y-2">
+    <div className="donny-cal space-y-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold text-ink">{formatMonthYear(month)}</h3>
+        <button
+          ref={headingRef}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={navOpen}
+          onClick={() => (navOpen ? setNavOpen(false) : openNav())}
+          className="donny-cal-heading text-[13px] font-semibold text-ink"
+        >
+          {formatMonthYear(month)}
+        </button>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => setMonth((m) => addMonths(m, -1))}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
+            className="donny-cal-navbtn flex h-7 w-7 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
           >
             <ChevronLeftIcon width={15} height={15} />
           </button>
@@ -74,14 +99,14 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
               setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
               onSelectDate(today)
             }}
-            className="rounded-lg px-2 py-1 text-[11px] font-medium text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
+            className="donny-cal-navbtn rounded-lg px-2 py-1 text-[11px] font-medium text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
           >
             Today
           </button>
           <button
             type="button"
             onClick={() => setMonth((m) => addMonths(m, 1))}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
+            className="donny-cal-navbtn flex h-7 w-7 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
           >
             <ChevronRightIcon width={15} height={15} />
           </button>
@@ -90,7 +115,7 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
 
       <div className="grid grid-cols-7 gap-1">
         {WEEKDAY_HEADERS.map((d, i) => (
-          <div key={i} className="pb-1 text-center text-[10px] font-medium text-ink-3">
+          <div key={i} className="donny-cal-weekday pb-1 text-center text-[10px] font-medium text-ink-3">
             {d}
           </div>
         ))}
@@ -106,21 +131,19 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
               key={iso}
               type="button"
               onClick={() => onSelectDate(iso)}
-              className={`flex h-11 flex-col items-center justify-start rounded-lg pt-1 transition-colors ${
-                isSelected
-                  ? 'bg-accent text-white'
-                  : isToday
-                    ? 'bg-accent-soft text-accent'
-                    : 'text-ink hover:bg-white/[0.05]'
-              } ${!inMonth ? 'opacity-30' : ''}`}
+              aria-pressed={isSelected}
+              aria-current={isToday ? 'date' : undefined}
+              className={`donny-cal-day flex h-11 flex-col items-center justify-start rounded-lg pt-1 ${
+                isSelected ? 'is-selected' : isToday ? 'is-today' : ''
+              } ${!inMonth ? 'is-outside' : ''}`}
             >
-              <span className="tabular text-[11px] font-medium leading-none">{date.getDate()}</span>
+              <span className="donny-cal-daynum tabular text-[11px] font-medium leading-none">{date.getDate()}</span>
               {dayTasks.length > 0 && (
                 <span className="mt-1 flex items-center gap-0.5">
                   {dayTasks.slice(0, 3).map((t) => (
                     <span
                       key={t.id}
-                      className="h-1 w-1 rounded-full"
+                      className="donny-cal-dot rounded-full"
                       style={{
                         backgroundColor: isSelected
                           ? '#fff'
@@ -129,7 +152,7 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
                     />
                   ))}
                   {dayTasks.length > 3 && (
-                    <span className={`text-[7px] leading-none ${isSelected ? 'text-white' : 'text-ink-3'}`}>
+                    <span className={`donny-cal-more text-[7px] leading-none ${isSelected ? 'text-white' : 'text-ink-3'}`}>
                       +{dayTasks.length - 3}
                     </span>
                   )}
@@ -139,6 +162,15 @@ export function Calendar({ tasks, courses, selectedDate, onSelectDate }: Calenda
           )
         })}
       </div>
+
+      {navOpen && (
+        <TimeNavigator
+          current={month}
+          anchor={navAnchor}
+          onJump={jumpToMonth}
+          onClose={() => setNavOpen(false)}
+        />
+      )}
     </div>
   )
 }

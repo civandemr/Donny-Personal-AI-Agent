@@ -1,14 +1,15 @@
-import type { DonnyCoreState } from '../lib/coreState'
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Course, Task } from '@shared/types'
 import { useStore } from '../store'
+import { useConversation } from '../conversation'
 import { WindowChrome } from './WindowChrome'
 import { useWindowShell } from './useWindowShell'
 import { ModeRouter } from './ModeRouter'
+import { resolveSurface } from './mode'
+import type { WorkspacePage } from '../lib/navigation'
 import { TaskEditor } from '../components/TaskEditor'
 import { CourseEditor } from '../components/CourseEditor'
-import { ChatView } from '../components/ChatView'
 import { todayISO } from '../lib/date'
 import { accentForeground, lighten, rgba } from '../lib/color'
 
@@ -19,14 +20,19 @@ interface EditorState {
 
 export function AppShell() {
   const { loading, error, refresh, prefs, deleteTask, deleteCourse } = useStore()
+  const { coreState, newChat } = useConversation()
   const { state, resolution, actions } = useWindowShell()
-  const { collapsed, chatOpen, chatMounted } = state
-  const { collapse, expand, openChat, closeChat } = actions
-  const [coreState, setCoreState] = useState<DonnyCoreState>('idle')
-  const presence = resolution.layout === 'mini' && !collapsed && !chatOpen
+  const { collapsed } = state
+  const { collapse, expand, openChat } = actions
+  const surface = resolveSurface(state.layout, state.chatOpen, state.width)
+  const presence = surface === 'mini' && !collapsed
   const [taskEditor, setTaskEditor] = useState<EditorState | null>(null)
   const [courseEditor, setCourseEditor] = useState<{ course?: Course } | null>(null)
   const [selectedDate, setSelectedDate] = useState<string>(todayISO())
+  const [workspacePage, setWorkspacePage] = useState<WorkspacePage>('tasks')
+  const [assistantOpen, setAssistantOpen] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 980
+  )
 
   useEffect(() => {
     if (collapsed) {
@@ -37,7 +43,7 @@ export function AppShell() {
 
   useEffect(() => {
     actions.setMiniEditor(!collapsed && !!(taskEditor || courseEditor))
-  }, [actions, collapsed, state.layout, taskEditor, courseEditor])
+  }, [actions, collapsed, surface, taskEditor, courseEditor])
 
   const openNewTask = useCallback((dueDate?: string | null) => {
     setTaskEditor({ dueDate: dueDate ?? null })
@@ -54,6 +60,33 @@ export function AppShell() {
     [deleteTask]
   )
 
+  // Navigate to a Workspace page from the unified rail, leaving the conversation.
+  const navigateToPage = useCallback(
+    (next: WorkspacePage) => {
+      setWorkspacePage(next)
+      if (surface !== 'workspace') actions.setPresentation('workspace')
+    },
+    [surface, actions]
+  )
+
+  // New Chat: start a lazy draft and surface the full conversation.
+  const startNewChat = useCallback(() => {
+    newChat()
+    openChat()
+  }, [newChat, openChat])
+
+  // Cmd/Ctrl+N starts a new conversation while Donny is focused.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        startNewChat()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [startNewChat])
+
   const accentStyle = {
     '--color-accent': prefs.accent,
     '--color-on-accent': accentForeground(prefs.accent),
@@ -61,8 +94,16 @@ export function AppShell() {
     '--color-accent-soft': rgba(prefs.accent, 0.15)
   } as CSSProperties
 
+  const scopeClass = collapsed
+    ? 'mini-window mini-rest-window h-full w-full overflow-hidden'
+    : surface === 'mini'
+      ? 'mini-window'
+      : surface === 'focus'
+        ? 'focus-scope'
+        : 'workspace-scope'
+
   return (
-    <div className={collapsed ? 'app-shell mini-window mini-rest-window h-full w-full overflow-hidden' : `app-shell flex h-full flex-col overflow-hidden${presence ? ' mini-window' : ''}`} style={accentStyle}>
+    <div className={`app-shell flex h-full flex-col overflow-hidden ${scopeClass}`} style={accentStyle}>
       <WindowChrome
         collapsed={collapsed}
         presence={presence}
@@ -72,15 +113,11 @@ export function AppShell() {
         onExpand={expand}
         onOpenChat={openChat}
         onAddTask={() => { expand(); openNewTask() }}
+        assistantOpen={assistantOpen}
+        onToggleAssistant={surface === 'workspace' ? () => setAssistantOpen((v) => !v) : undefined}
       />
 
-      {chatMounted && (
-        <div className={chatOpen && !collapsed ? 'min-h-0 flex-1' : 'hidden'}>
-          <ChatView onClose={closeChat} onCoreStateChange={setCoreState} />
-        </div>
-      )}
-
-      {!collapsed && !chatOpen &&
+      {!collapsed &&
         (loading && resolution.layout !== 'mini' ? (
         <div className="flex flex-1 items-center justify-center">
           <span className="text-[12px] text-ink-3">Loading…</span>
@@ -92,28 +129,35 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white"
+            className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-on-accent"
           >
             Retry
           </button>
         </div>
       ) : (
-        <div className="min-h-0 flex-1">
+        <div key={surface} className="donny-surface donny-surface-enter min-h-0 flex-1">
           <ModeRouter
-            layout={resolution.layout}
+            surface={surface}
             coreState={coreState}
             actionsOpen={state.miniPanelOpen}
             onToggleActions={() => actions.setMiniPanel(!state.miniPanelOpen)}
+            onOpenFocus={openChat}
             onOpenWorkspace={() => actions.setPresentation('workspace')}
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            onEditTask={openEditTask}
-            onDeleteTask={handleDeleteTask}
-            onNewTask={openNewTask}
-            onEditCourse={(course) => setCourseEditor({ course })}
-            onDeleteCourse={(course) => void deleteCourse(course.id)}
-            onNewCourse={() => setCourseEditor({})}
-            onOpenChat={openChat}
+            onOpenPage={navigateToPage}
+            workspace={{
+              page: workspacePage,
+              onPageChange: setWorkspacePage,
+              assistantOpen,
+              onToggleAssistant: () => setAssistantOpen((v) => !v),
+              selectedDate,
+              onSelectDate: setSelectedDate,
+              onEditTask: openEditTask,
+              onDeleteTask: handleDeleteTask,
+              onNewTask: openNewTask,
+              onEditCourse: (course) => setCourseEditor({ course }),
+              onDeleteCourse: (course) => void deleteCourse(course.id),
+              onNewCourse: () => setCourseEditor({})
+            }}
           />
         </div>
       ))}

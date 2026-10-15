@@ -72,7 +72,7 @@ test('create_task rows show every executable field, including course', () => {
   assert.equal(byKey.dueTime.to, '13:00')
   assert.equal(byKey.priority.to, 'High')
   assert.equal(byKey.category.to, 'Academic')
-  assert.equal(byKey.courseId.label, 'Course')
+  assert.equal(byKey.courseId.label, 'Space')
   assert.equal(byKey.courseId.to, 'CS 101 — Intro')
   assert.equal(byKey.notes.to, 'draft')
 })
@@ -83,7 +83,7 @@ test('update_task shows course reassignment with human-readable labels', () => {
     labelCourse
   )
   assert.equal(rows.length, 1)
-  assert.equal(rows[0].label, 'Course')
+  assert.equal(rows[0].label, 'Space')
   assert.equal(rows[0].from, 'CS 101 — Intro')
   assert.equal(rows[0].to, 'CS 202 — Data')
 })
@@ -94,13 +94,13 @@ test('update_task clearly shows course removal and addition', () => {
     labelCourse
   )
   assert.equal(removed[0].from, 'CS 101 — Intro')
-  assert.equal(removed[0].to, 'No course')
+  assert.equal(removed[0].to, 'No Space')
 
   const added = approvalChangeRows(
     proposal({ fields: { courseId: 3 }, before: snapshot({ courseId: null }) }),
     labelCourse
   )
-  assert.equal(added[0].from, 'No course')
+  assert.equal(added[0].from, 'No Space')
   assert.equal(added[0].to, 'CS 303 — Systems')
 })
 

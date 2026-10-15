@@ -88,7 +88,7 @@ export function TaskRow({
             {showCourse && course && (
               <span className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-2">
                 <Dot color={course.color} size={6} />
-                {course.code}
+                {course.code || course.name}
               </span>
             )}
 

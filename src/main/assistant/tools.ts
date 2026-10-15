@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '../../shared/spaces'
 import { getDb } from '../db'
 import {
   getEffectiveTimezone,
@@ -90,7 +91,7 @@ function mapTask(r: TaskRow): Record<string, unknown> {
 
 const TASK_SELECT = `
   SELECT t.id, t.title, t.notes, t.completed, t.priority, t.category,
-         t.due_date, t.due_time, t.external_source, c.code AS course
+         t.due_date, t.due_time, t.external_source, COALESCE(NULLIF(c.code, ''), c.name) AS course
   FROM tasks t LEFT JOIN courses c ON c.id = t.course_id
 `
 
@@ -111,8 +112,8 @@ function listTasks(args: Record<string, unknown>): unknown {
     params.push(args.completed ? 1 : 0)
   }
   if (typeof args.courseCode === 'string' && args.courseCode.trim()) {
-    where.push('c.code LIKE ?')
-    params.push(`%${args.courseCode.trim()}%`)
+    where.push('(c.code LIKE ? OR c.name LIKE ?)')
+    params.push(`%${args.courseCode.trim()}%`, `%${args.courseCode.trim()}%`)
   }
   if (isISODate(args.from)) {
     where.push('t.due_date >= ?')
@@ -145,7 +146,7 @@ function upcomingDeadlines(args: Record<string, unknown>): unknown {
 
 function tasksByCourse(args: Record<string, unknown>): unknown {
   if (typeof args.course !== 'string' || !args.course.trim()) {
-    throw new Error('course is required')
+    throw new Error('space is required')
   }
   const includeCompleted = args.includeCompleted === true
   const limit = clampInt(args.limit, 1, 50, 30)
@@ -183,8 +184,8 @@ function findTasks(args: Record<string, unknown>): unknown {
   const params: (string | number)[] = [like]
   if (!includeCompleted) where.push('t.completed = 0')
   if (typeof args.courseCode === 'string' && args.courseCode.trim()) {
-    where.push('c.code LIKE ?')
-    params.push(`%${args.courseCode.trim()}%`)
+    where.push('(c.code LIKE ? OR c.name LIKE ?)')
+    params.push(`%${args.courseCode.trim()}%`, `%${args.courseCode.trim()}%`)
   }
   const rows = getDb()
     .prepare(
@@ -270,12 +271,12 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'list_tasks',
     description:
-      "List the user's tasks. Optionally filter by completion, course code, and due-date range.",
+      "List the user's tasks. Optionally filter by completion, space code, and due-date range.",
     parameters: {
       type: 'object',
       properties: {
         completed: { type: 'boolean', description: 'Filter by completion status' },
-        courseCode: { type: 'string', description: 'Course code, e.g. "CS 436"' },
+        courseCode: { type: 'string', description: 'Space code, e.g. "CS 436"' },
         from: { type: 'string', description: 'Start due date (YYYY-MM-DD), inclusive' },
         to: { type: 'string', description: 'End due date (YYYY-MM-DD), inclusive' },
         limit: { type: 'integer', description: 'Max results (1-50)' }
@@ -294,11 +295,11 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'get_tasks_by_course',
-    description: 'List tasks for a course matched by code or name.',
+    description: 'List tasks for a space matched by code or name.',
     parameters: {
       type: 'object',
       properties: {
-        course: { type: 'string', description: 'Course code or name' },
+        course: { type: 'string', description: 'Space code or name' },
         includeCompleted: { type: 'boolean', description: 'Include completed tasks' }
       },
       required: ['course']
@@ -319,7 +320,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'list_courses',
-    description: "List the user's courses with their ids.",
+    description: "List the user's spaces with their ids.",
     parameters: { type: 'object', properties: {} },
     requiresApproval: false
   },
@@ -369,13 +370,22 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Title text to search for' },
-        courseCode: { type: 'string', description: 'Optional course code filter' },
+        courseCode: { type: 'string', description: 'Optional space code filter' },
         includeCompleted: { type: 'boolean', description: 'Include completed tasks' },
         limit: { type: 'integer', description: 'Max results (1-50)' }
       },
       required: ['query']
     },
     requiresApproval: false
+  },
+  {
+    name: 'propose_create_space',
+    description: 'Propose creating a Space with a name and color. Only prepares an Approval Card; explicit user approval is required before creation. Space editing and deletion are unsupported.',
+    parameters: { type: 'object', additionalProperties: false, properties: {
+      name: { type: 'string', description: 'Space name supplied by the user' },
+      color: { type: 'string', description: `Six-digit hex color; omitted color uses ${SPACE_COPY.defaultColor}` }
+    }, required: ['name'] },
+    requiresApproval: true
   },
   {
     name: 'propose_create_task',
@@ -389,7 +399,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         dueTime: { type: 'string', description: 'Due time as HH:MM (24h). Omit if no time was given' },
         priority: { type: 'string', enum: ['urgent', 'high', 'medium', 'low'] },
         category: { type: 'string', enum: ['academic', 'personal'] },
-        courseId: { type: 'integer', description: 'Course id from list_courses (academic tasks)' },
+        courseId: { type: 'integer', description: 'Optional Space id from list_courses (Academic or Personal tasks)' },
         notes: { type: 'string', description: 'Optional notes' }
       },
       required: ['title']
@@ -399,7 +409,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'propose_update_task',
     description:
-      'Propose changing an existing task (title, schedule, priority, category, course, notes). Requires the stable taskId found via find_tasks/list_tasks. This does NOT change the task until the user approves. Set a field to null to clear it.',
+      'Propose changing an existing task (title, schedule, priority, category, space, notes). Requires the stable taskId found via find_tasks/list_tasks. This does NOT change the task until the user approves. Set a field to null to clear it.',
     parameters: {
       type: 'object',
       properties: {
@@ -409,7 +419,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         dueTime: { type: 'string', description: 'HH:MM or null to clear' },
         priority: { type: 'string', enum: ['urgent', 'high', 'medium', 'low'] },
         category: { type: 'string', enum: ['academic', 'personal'] },
-        courseId: { type: 'integer', description: 'Course id or null to clear' },
+        courseId: { type: 'integer', description: 'Space id or null to clear' },
         notes: { type: 'string' }
       },
       required: ['taskId']

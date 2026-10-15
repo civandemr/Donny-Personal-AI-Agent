@@ -1,8 +1,23 @@
+import { WORKSPACE_MIN_WIDTH, type NativeWindowLayout } from '../../../shared/windowLayout'
+
 /** Existing presentations, not the future product experiences. */
 export type LegacyLayout = 'mini' | 'medium' | 'full'
 export type ExperienceMode = 'mini' | 'focus' | 'workspace'
 export type RequestedMode = 'auto' | ExperienceMode
 export interface WindowDimensions { width: number; height: number }
+
+/**
+ * The two first-class surfaces plus the preserved Mini. Focus is the
+ * conversation-centred layout; Workspace is the productivity layout. Narrow
+ * Workspace windows fall back to Focus so the two are one responsive app.
+ */
+export type Surface = 'mini' | 'focus' | 'workspace'
+
+export function resolveSurface(layout: NativeWindowLayout, chatOpen: boolean, width: number): Surface {
+  if (layout === 'mini' || layout === 'mini-panel') return 'mini'
+  if (layout === 'chat' || chatOpen) return 'focus'
+  return width < WORKSPACE_MIN_WIDTH ? 'focus' : 'workspace'
+}
 
 /** Single width policy. Height continues to be constrained by the main process. */
 export function resolveMode(dimensions: WindowDimensions, requested: RequestedMode = 'auto') {

@@ -1,0 +1,7 @@
+# Spaces AI behavior
+
+New Spaces use indigo `#818cf8` when color is omitted. The main-process validator applies `SPACE_COPY.defaultColor`; the manual editor initially selects the same value. AI requests without a color leave it unspecified until validation resolves it. The Approval Card displays the resolved color before execution. Supplied valid six-digit hex colors are retained; empty, null, or malformed colors are rejected.
+
+Approval status comes from stored proposals, not earlier assistant messages. Approved means the action was applied at approval time; the current existence of a Space or task still requires a read lookup. Status questions are answered from stored states, and every read-only model round receives fresh proposal outcomes for the current conversation.
+
+Assigning an existing manual task to a Space uses the existing `update_task` approval path. The main process resolves a user-authored Space name or code. Clarifications retain the displayed candidate IDs, order, snapshots, and destination. Bare IDs, ordinals, and “both” resolve against those stored options. Selecting both prepares only the first Approval Card; after approval, “next” prepares the remaining task’s separate card. Repeated selections while a card is pending reuse the current workflow. Context expires after 30 minutes and is cleared by cancellation or an unrelated topic; stale, deleted, or imported tasks cannot use the saved scope. Imported tasks remain read-only. No bulk task updates or AI Space editing/deletion are supported.

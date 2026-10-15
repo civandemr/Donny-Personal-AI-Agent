@@ -88,7 +88,7 @@ export function MediumView({ selectedDate, onSelectDate, onEdit, onDelete }: Med
             style={filter === c.id ? { backgroundColor: c.color } : undefined}
           >
             <Dot color={filter === c.id ? '#fff' : c.color} size={6} />
-            {c.code}
+            {c.code || c.name}
           </button>
         ))}
       </div>

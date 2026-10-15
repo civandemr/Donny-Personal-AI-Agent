@@ -1,12 +1,22 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { AIUsageSummary, DailyUsagePoint, UsageTotals } from '@shared/types'
-import { Button } from './ui'
 import { RefreshIcon } from './Icon'
 
 interface AIUsageSectionProps {
   usage: AIUsageSummary
   onRefresh: () => void
+  refreshing?: boolean
 }
+
+type RangeKey = 'today' | '7d' | '30d' | 'month' | 'all'
+
+const RANGES: { key: RangeKey; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: '7d', label: '7 Days' },
+  { key: '30d', label: '30 Days' },
+  { key: 'month', label: 'Month' },
+  { key: 'all', label: 'All Time' }
+]
 
 const EMPTY: UsageTotals = {
   promptTokens: 0,
@@ -17,98 +27,143 @@ const EMPTY: UsageTotals = {
   unknownUsageRequests: 0
 }
 
-function fmtTokens(n: number): string {
-  return n.toLocaleString()
+/** Compact summary formatting — full precision stays in the details section. */
+function fmtTokensShort(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0'
+  if (n >= 1_000_000_000) return `${Math.round((n / 1_000_000_000) * 10) / 10}B`
+  if (n >= 1_000_000) return `${Math.round((n / 1_000_000) * 10) / 10}M`
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`
+  return String(n)
 }
 
-function fmtCost(n: number): string {
-  return `$${n.toFixed(4)}`
+function fmtCostShort(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '$0.00'
+  if (n < 0.01) return '<$0.01'
+  return `$${n.toFixed(2)}`
 }
 
-function StatCard({ label, totals }: { label: string; totals: UsageTotals }) {
-  return (
-    <div className="rounded-xl border border-line bg-surface p-2.5">
-      <p className="text-[10px] uppercase tracking-wide text-ink-3">{label}</p>
-      <p className="mt-0.5 text-[15px] font-semibold tabular text-ink">
-        {fmtTokens(totals.totalTokens)}
-        <span className="ml-1 text-[10px] font-normal text-ink-3">tokens</span>
-      </p>
-      {totals.unknownUsageRequests > 0 && <p className="mt-0.5 text-[10px] text-ink-3">
-        {totals.unknownUsageRequests} calls with incomplete token counts
-      </p>}
-      <p className="mt-0.5 text-[10px] tabular text-ink-3">
-        in {fmtTokens(totals.promptTokens)} · out {fmtTokens(totals.completionTokens)}
-      </p>
-      <p className="mt-0.5 text-[10px] tabular text-ink-2">
-        est. {fmtCost(totals.costUsd)} · {totals.requests} req
-      </p>
-    </div>
-  )
+function fmtTokensFull(n: number): string {
+  return (Number.isFinite(n) ? n : 0).toLocaleString('en-US')
 }
 
-function UsageChart({ daily }: { daily: DailyUsagePoint[] }) {
+function fmtCostFull(n: number): string {
+  return `$${(Number.isFinite(n) ? n : 0).toFixed(4)}`
+}
+
+function totalsForRange(usage: AIUsageSummary, range: RangeKey): { totals: UsageTotals; requestsKnown: boolean } {
+  switch (range) {
+    case 'today':
+      return { totals: usage.today ?? EMPTY, requestsKnown: true }
+    case '7d':
+      return { totals: usage.last7Days ?? EMPTY, requestsKnown: true }
+    case '30d':
+      return { totals: usage.last30Days ?? EMPTY, requestsKnown: true }
+    case 'month':
+      return { totals: usage.monthToDate ?? EMPTY, requestsKnown: true }
+    case 'all': {
+      const promptTokens = usage.totalPromptTokens
+      const completionTokens = usage.totalCompletionTokens
+      return {
+        totals: {
+          promptTokens,
+          completionTokens,
+          totalTokens: promptTokens + completionTokens,
+          costUsd: usage.totalCostUsd,
+          requests: 0,
+          unknownUsageRequests: 0
+        },
+        requestsKnown: false
+      }
+    }
+  }
+}
+
+/** Chart window for a range, limited to the history the summary actually provides. */
+function dailyForRange(usage: AIUsageSummary, range: RangeKey): DailyUsagePoint[] {
+  const daily = usage.daily ?? []
+  switch (range) {
+    case 'today':
+      return daily.slice(-1)
+    case '7d':
+      return daily.slice(-7)
+    case '30d':
+    case 'all':
+      return daily
+    case 'month':
+      return daily.filter((d) => d.date.startsWith(usage.month))
+  }
+}
+
+function UsageChart({
+  daily,
+  rangeLabel,
+  limited
+}: {
+  daily: DailyUsagePoint[]
+  rangeLabel: string
+  limited: boolean
+}) {
   const [metric, setMetric] = useState<'tokens' | 'cost'>('tokens')
   const [selected, setSelected] = useState<number | null>(null)
+
+  useEffect(() => {
+    setSelected(null)
+  }, [daily])
 
   const values = useMemo(
     () => daily.map((d) => (metric === 'cost' ? d.costUsd : d.totalTokens)),
     [daily, metric]
   )
-  const max = Math.max(1, ...values)
+  const max = Math.max(0, ...values)
   const selectedPoint = selected != null ? daily[selected] : undefined
 
   return (
-    <div className="mt-3 rounded-xl border border-line bg-surface p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
-          Daily usage · last {daily.length} days
+    <div className="ai-usage-chart">
+      <div className="ai-usage-chart-head">
+        <span className="ai-usage-chart-title">
+          Daily usage · {rangeLabel}
+          {limited && <span className="ai-usage-chart-sub"> · last 30 days of history</span>}
         </span>
-        <div className="flex gap-1">
+        <div className="ai-usage-toggle" aria-label="Chart metric">
           {(['tokens', 'cost'] as const).map((m) => (
             <button
               key={m}
               type="button"
+              aria-pressed={metric === m}
               onClick={() => setMetric(m)}
-              className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                metric === m ? 'bg-white/[0.10] text-ink' : 'text-ink-3 hover:bg-white/[0.05]'
-              }`}
+              className={`ai-usage-toggle-btn ${metric === m ? 'is-active' : ''}`}
             >
-              {m === 'tokens' ? 'Tokens' : 'Est. cost'}
+              {m === 'tokens' ? 'Tokens' : 'Estimated cost'}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex h-24 items-end gap-[2px]">
+      <div className="ai-usage-bars">
         {daily.map((point, index) => {
           const value = values[index]
-          const height = value > 0 ? Math.max(4, Math.round((value / max) * 100)) : 2
+          const height = value > 0 ? Math.max(5, Math.round((value / max) * 100)) : 3
           const active = selected === index
           return (
             <button
               key={point.date}
               type="button"
-              title={`${point.date} · ${fmtTokens(point.totalTokens)} tokens · est. ${fmtCost(point.costUsd)}`}
+              title={`${point.date} · ${fmtTokensFull(point.totalTokens)} tokens · ${fmtCostFull(point.costUsd)}`}
+              aria-label={`${point.date} · ${fmtTokensFull(point.totalTokens)} tokens · estimated ${fmtCostFull(point.costUsd)}`}
+              aria-pressed={active}
               onClick={() => setSelected(active ? null : index)}
               style={{ height: `${height}%` }}
-              className={`min-w-0 flex-1 rounded-sm transition-colors ${
-                active
-                  ? 'bg-[var(--color-accent)]'
-                  : value > 0
-                    ? 'bg-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]'
-                    : 'bg-white/[0.06]'
-              }`}
+              className={`ai-usage-bar ${active ? 'is-active' : value > 0 ? 'has-value' : ''}`}
             />
           )
         })}
       </div>
 
-      <div className="mt-1.5 flex items-baseline justify-between text-[10px] tabular text-ink-3">
+      <div className="ai-usage-chart-foot">
         <span>{daily[0]?.date.slice(5)}</span>
         {selectedPoint ? (
-          <span className="text-ink-2">
-            {selectedPoint.date} · {fmtTokens(selectedPoint.totalTokens)} tok · est.{' '}
-            {fmtCost(selectedPoint.costUsd)}
+          <span className="ai-usage-chart-readout">
+            {selectedPoint.date} · {fmtTokensFull(selectedPoint.totalTokens)} tok · {fmtCostFull(selectedPoint.costUsd)}
           </span>
         ) : (
           <span>{daily[daily.length - 1]?.date.slice(5)}</span>
@@ -118,65 +173,138 @@ function UsageChart({ daily }: { daily: DailyUsagePoint[] }) {
   )
 }
 
-export function AIUsageSection({ usage, onRefresh }: AIUsageSectionProps) {
+export function AIUsageSection({ usage, onRefresh, refreshing = false }: AIUsageSectionProps) {
+  const [range, setRange] = useState<RangeKey>('30d')
+
+  const { totals, requestsKnown } = useMemo(() => totalsForRange(usage, range), [usage, range])
+  const daily = useMemo(() => dailyForRange(usage, range), [usage, range])
+  const rangeLabel = RANGES.find((r) => r.key === range)?.label ?? ''
+
   const budget = usage.budgetUsd
-  const monthCost = usage.monthToDate.costUsd
+  const monthCost = usage.monthToDate?.costUsd ?? 0
   const percent = budget > 0 ? Math.min(100, (monthCost / budget) * 100) : 0
 
   return (
-    <div className="mt-3 border-t border-line pt-3">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">AI Usage</h4>
-        <Button variant="ghost" size="sm" onClick={onRefresh}>
-          <RefreshIcon width={12} height={12} />
-        </Button>
+    <section className="ai-usage-dashboard" aria-label="AI usage dashboard" aria-busy={refreshing}>
+      <div className="ai-usage-topbar">
+        <div className="ai-usage-ranges" aria-label="Time range">
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              aria-pressed={range === r.key}
+              onClick={() => setRange(r.key)}
+              className={`ai-usage-range ${range === r.key ? 'is-active' : ''}`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="ai-usage-refresh"
+          onClick={onRefresh}
+          disabled={refreshing}
+          aria-label="Refresh AI usage"
+          title="Refresh"
+        >
+          <RefreshIcon width={13} height={13} />
+        </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <StatCard label="Today" totals={usage.today ?? EMPTY} />
-        <StatCard label="Last 7 days" totals={usage.last7Days ?? EMPTY} />
-        <StatCard label="Last 30 days" totals={usage.last30Days ?? EMPTY} />
-        <StatCard label="This month" totals={usage.monthToDate ?? EMPTY} />
+      <div className="ai-usage-metrics">
+        <div className="ai-usage-metric">
+          <span className="ai-usage-metric-label">Estimated cost</span>
+          <strong className="ai-usage-metric-value">{fmtCostShort(totals.costUsd)}</strong>
+        </div>
+        <div className="ai-usage-metric">
+          <span className="ai-usage-metric-label">Total tokens</span>
+          <strong className="ai-usage-metric-value">{fmtTokensShort(totals.totalTokens)}</strong>
+        </div>
       </div>
 
       {budget > 0 && (
-        <div className="mt-3 rounded-xl border border-line bg-surface p-3">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-ink-2">Monthly budget</span>
-            <span className="tabular text-ink-2">
-              est. {fmtCost(monthCost)} of ${budget.toFixed(2)}
+        <div className="ai-usage-budget">
+          <div className="ai-usage-budget-head">
+            <span>Monthly budget</span>
+            <span className="tabular">
+              {fmtCostShort(monthCost)} of ${budget.toFixed(2)}
             </span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+          <div className="ai-usage-budget-track">
             <div
-              className={`h-full rounded-full ${
-                usage.overBudget ? 'bg-[#f87171]' : usage.nearBudget ? 'bg-[#fbbf24]' : 'bg-[var(--color-accent)]'
-              }`}
+              className={`ai-usage-budget-fill ${usage.overBudget ? 'is-over' : usage.nearBudget ? 'is-near' : ''}`}
               style={{ width: `${percent}%` }}
             />
           </div>
         </div>
       )}
 
-      <UsageChart daily={usage.daily ?? []} />
-
       {usage.overBudget && (
-        <p className="mt-2 text-[11px] text-[#f87171]">
-          Estimated monthly spend has reached your configured budget. New AI requests are paused
-          until you raise it or the month resets.
+        <p className="ai-usage-alert is-over">
+          Monthly budget reached. New AI requests are paused until you raise it or the month resets.
         </p>
       )}
       {!usage.overBudget && usage.nearBudget && (
-        <p className="mt-2 text-[11px] text-[#fbbf24]">
-          Estimated monthly spend is approaching your configured budget.
-        </p>
+        <p className="ai-usage-alert is-near">Approaching your monthly budget.</p>
       )}
 
-      <p className="mt-2 text-[10px] text-ink-3">
-        Usage is grouped by your local calendar day. Token counts come from the DeepSeek response;
-        costs are local estimates based on your configured prices and may differ from official
-        billing. Calls with missing usage metadata are counted, but missing tokens are not estimated.
-      </p>
-    </div>
+      <UsageChart daily={daily} rangeLabel={rangeLabel} limited={range === 'all'} />
+
+      <details className="ai-usage-details">
+        <summary>
+          <span>Show details</span>
+        </summary>
+        <div className="ai-usage-detail-grid">
+          <div className="ai-usage-detail">
+            <span>Input tokens</span>
+            <span className="tabular">{fmtTokensFull(totals.promptTokens)}</span>
+          </div>
+          <div className="ai-usage-detail">
+            <span>Output tokens</span>
+            <span className="tabular">{fmtTokensFull(totals.completionTokens)}</span>
+          </div>
+          <div className="ai-usage-detail">
+            <span>Requests</span>
+            <span className="tabular">{requestsKnown ? fmtTokensFull(totals.requests) : '—'}</span>
+          </div>
+          {requestsKnown && totals.unknownUsageRequests > 0 && (
+            <div className="ai-usage-detail">
+              <span>Calls with incomplete token counts</span>
+              <span className="tabular">{fmtTokensFull(totals.unknownUsageRequests)}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="ai-usage-breakdown">
+          <span className="ai-usage-breakdown-title">Usage by period</span>
+          {([
+            ['Today', usage.today ?? EMPTY],
+            ['Last 7 days', usage.last7Days ?? EMPTY],
+            ['Last 30 days', usage.last30Days ?? EMPTY],
+            ['This month', usage.monthToDate ?? EMPTY]
+          ] as const).map(([label, t]) => (
+            <div key={label} className="ai-usage-breakdown-row">
+              <span>{label}</span>
+              <span className="tabular">
+                {fmtTokensFull(t.totalTokens)} tok · {fmtCostFull(t.costUsd)}
+              </span>
+            </div>
+          ))}
+          <div className="ai-usage-breakdown-row is-alltime">
+            <span>All time</span>
+            <span className="tabular">
+              {fmtTokensFull(usage.totalPromptTokens + usage.totalCompletionTokens)} tok · {fmtCostFull(usage.totalCostUsd)}
+            </span>
+          </div>
+        </div>
+
+        <p className="ai-usage-note">
+          Usage is grouped by your local calendar day. Token counts come from the provider response;
+          costs are local estimates based on your configured prices and may differ from official
+          billing. Calls with missing usage metadata are counted, but missing tokens are not estimated.
+        </p>
+      </details>
+    </section>
   )
 }

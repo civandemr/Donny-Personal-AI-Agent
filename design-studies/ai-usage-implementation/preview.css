@@ -1,0 +1,15 @@
+@import "../../src/renderer/src/styles/globals.css";
+@source "../../src/renderer/src";
+html,body,#root { height:auto;min-height:100%;overflow:auto; }
+body { background:#0b1220;padding:24px;font-family:-apple-system,BlinkMacSystemFont,sans-serif; }
+.qa-controls { max-width:1040px;margin:0 auto 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;color:#9db0cb;font-size:10px; }
+.qa-controls>span:first-child { margin-right:auto; }
+.qa-controls button { padding:5px 9px;border-radius:6px;background:#1d2c43;color:#c8d8ef; }
+.qa-window { max-width:1040px;height:760px;position:relative;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;margin:auto;box-shadow:0 18px 50px #0006; }
+.qa-chrome { display:flex;align-items:center;gap:7px;flex-shrink:0;height:36px;padding:0 16px;border-bottom:1px solid #c1d7fa0d; }
+.qa-chrome>span { width:10px;height:10px;border-radius:50%;background:#ff6059; }
+.qa-chrome>span:nth-child(2) { background:#ffbe30; }.qa-chrome>span:nth-child(3) { background:#29c941; }
+.qa-chrome small { font-size:9px;color:#b4a782;margin-left:7px;letter-spacing:1px; }
+.qa-chrome strong { font-size:11px;color:#a9bbd4;font-weight:400;margin:auto;transform:translateX(-48px); }
+.qa-window>.donny-workspace { flex:1;min-height:0; }
+.qa-settings { padding:24px;overflow:auto;height:100%; }.qa-settings h2 { margin-bottom:16px; }

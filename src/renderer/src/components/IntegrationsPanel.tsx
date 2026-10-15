@@ -100,7 +100,7 @@ export function IntegrationsPanel() {
 
   const addFeed = useCallback(async () => {
     if (newCourseId === '') {
-      setMessage('Choose a course for this feed')
+      setMessage('Choose a space for this feed')
       return
     }
     if (!newUrl.trim()) {
@@ -127,7 +127,7 @@ export function IntegrationsPanel() {
       try {
         setFeeds(await window.donny.integrations.assignFeed(id, courseId))
       } catch (err) {
-        setMessage(err instanceof Error ? err.message : 'Failed to assign course')
+        setMessage(err instanceof Error ? err.message : 'Failed to assign space')
       } finally {
         setBusy(false)
       }
@@ -174,7 +174,7 @@ export function IntegrationsPanel() {
 
   const importFile = useCallback(async () => {
     if (importCourseId === '') {
-      setMessage('Choose a course to import into')
+      setMessage('Choose a space to import into')
       return
     }
     setBusy(true)
@@ -283,7 +283,7 @@ export function IntegrationsPanel() {
 
       {feeds.length === 0 ? (
         <p className="text-[12px] text-ink-3">
-          No feeds yet. Add a private ICS URL and assign it to a course below.
+          No feeds yet. Add a private ICS URL and assign it to a space below.
         </p>
       ) : (
         <div className="space-y-2">
@@ -323,7 +323,7 @@ export function IntegrationsPanel() {
                     }}
                     className="h-7 rounded-lg border border-line bg-surface px-2 text-[11px] text-ink-2 outline-none"
                   >
-                    <option value="">Assign course…</option>
+                    <option value="">Assign space…</option>
                     {courseOptions}
                   </select>
                 </div>
@@ -380,7 +380,7 @@ export function IntegrationsPanel() {
             onChange={(e) => setNewCourseId(e.target.value ? Number(e.target.value) : '')}
             className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink outline-none focus:border-line-strong"
           >
-            <option value="">Choose course…</option>
+            <option value="">Choose space…</option>
             {courseOptions}
           </select>
           <input
@@ -410,7 +410,7 @@ export function IntegrationsPanel() {
             onChange={(e) => setImportCourseId(e.target.value ? Number(e.target.value) : '')}
             className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink outline-none focus:border-line-strong"
           >
-            <option value="">Into course…</option>
+            <option value="">Into space…</option>
             {courseOptions}
           </select>
           <Button variant="subtle" size="sm" onClick={() => void importFile()} disabled={busy}>

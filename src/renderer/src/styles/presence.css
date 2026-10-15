@@ -35,9 +35,37 @@
 .mini-presence-identity p { font-size: 11px; line-height: 17px; color: var(--color-ink-2); overflow-wrap: anywhere; }
 .donny-core { display: inline-block; position: relative; flex-shrink: 0; vertical-align: middle; }
 .donny-core img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.donny-core[data-state='thinking'] img { animation: donny-thinking 2.8s ease-in-out infinite; }
-.donny-core-approval { position: absolute; right: 0; bottom: 0; width: 25%; height: 25%; min-width: 8px; min-height: 8px; display: grid; place-items: center; border-radius: 50%; background: #c6b6f6; color: #142032; font-size: 9px; font-weight: 600; line-height: 1; }
-@keyframes donny-thinking { 50% { opacity: .72; } }
+/* Thinking: the Core's existing rings turn slowly under a shifting blue-violet sweep. */
+.donny-core[data-state='thinking'] img { transform-origin: 50% 50%; will-change: transform; animation: donny-core-orbit 18s linear infinite; }
+.donny-core-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: .75;
+  background: conic-gradient(from 0deg,
+    rgba(125, 190, 255, 0) 0deg,
+    rgba(125, 190, 255, 0) 70deg,
+    rgba(125, 190, 255, .45) 120deg,
+    rgba(165, 145, 250, .38) 175deg,
+    rgba(125, 190, 255, 0) 250deg,
+    rgba(125, 190, 255, 0) 360deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 44%, #000 60%, #000 86%, transparent 100%);
+  mask: radial-gradient(circle at 50% 50%, transparent 44%, #000 60%, #000 86%, transparent 100%);
+  animation: donny-core-spin 9s linear infinite;
+}
+@keyframes donny-core-orbit {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.03); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+@keyframes donny-core-spin { to { transform: rotate(1turn); } }
+/* Restrained blue-violet illumination around the Core, shared by Mini, Focus and Workspace. */
+.donny-core img { filter: drop-shadow(0 0 7px rgba(125, 190, 255, .28)); transition: filter var(--motion-standard) ease; }
+.donny-core[data-state='thinking'] img { filter: drop-shadow(0 0 13px rgba(150, 150, 255, .5)); }
+.donny-core[data-state='awaiting-approval'] img { filter: drop-shadow(0 0 13px rgba(178, 150, 255, .55)); }
+.donny-core-approval { position: absolute; right: 0; bottom: 0; width: 25%; height: 25%; min-width: 8px; min-height: 8px; display: grid; place-items: center; border-radius: 50%; background: #c6b6f6; color: #142032; font-size: 9px; font-weight: 600; line-height: 1; box-shadow: 0 0 10px rgba(178, 150, 255, .65); }
 .mini-chat-entry, .mini-actions-toggle { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 30px; cursor: pointer; }
 .mini-chat-entry { gap: 6px; padding: 0 10px; border-radius: 10px; font-size: 12px; line-height: 16px; background: linear-gradient(150deg,rgba(146,176,235,.13),rgba(132,154,221,.07)); box-shadow: inset 0 0 0 1px rgba(179,203,245,.11), inset 0 1px rgba(231,240,255,.05); }
 .mini-chat-entry svg { color: #c4d7f6; }
@@ -99,4 +127,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .donny-core[data-state='thinking'] img { animation: none; }
+  .donny-core-sweep { animation: none; }
+  .donny-core img { transition: none; }
 }

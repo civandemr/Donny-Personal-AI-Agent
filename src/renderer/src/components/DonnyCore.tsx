@@ -14,6 +14,7 @@ export function DonnyCore({ state = 'idle', size = 40, className = '' }: DonnyCo
     <span className={`donny-core ${className}`} data-state={state}
       style={{ width: size, height: size }} role="img" aria-label={`Donny — ${CORE_LABELS[state]}`}>
       <img src={coreImage} width={size} height={size} alt="" draggable={false} aria-hidden="true" />
+      {state === 'thinking' && <span className="donny-core-sweep" aria-hidden="true" />}
       {state === 'awaiting-approval' && <span className="donny-core-approval" aria-hidden="true">!</span>}
     </span>
   )

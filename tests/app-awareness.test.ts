@@ -89,7 +89,7 @@ test('capability registry reports implemented features accurately', () => {
   const awareness = getAppAwareness({ channel: 'prod' })
   assert.equal(awareness.app.name, 'Donny')
   assert.equal(awareness.app.environment, 'production')
-  assert.equal(awareness.approvalRequired.length, 3, 'create/update/complete require approval')
+  assert.equal(awareness.approvalRequired.length, 4, 'Space creation and create/update/complete require approval')
   assert.ok(awareness.approvalRequired.every((s) => /approval card/i.test(s) || /requires/i.test(s)))
   assert.ok(awareness.supported.some((s) => /create a task/i.test(s)))
 })
@@ -120,7 +120,7 @@ test('Brightspace guidance describes the real ICS flow and UI labels', () => {
   assert.match(prompt, /Settings → "Brightspace calendars"/)
   assert.match(prompt, /Add & sync/)
   assert.match(prompt, /intentionally disabled/i)
-  assert.doesNotMatch(prompt, /OAuth sign-?in/i)
+  assert.match(prompt, /Not supported:.*OAuth sign-?in/i)
 })
 
 // ---- Integration status ----

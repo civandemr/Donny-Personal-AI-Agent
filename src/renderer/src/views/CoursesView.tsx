@@ -28,15 +28,15 @@ export function CoursesView({ onEdit, onDelete, onNew }: CoursesViewProps) {
   return (
     <div className="h-full overflow-y-auto p-5">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-[15px] font-semibold text-ink">Courses</h2>
+        <h2 className="text-[15px] font-semibold text-ink">Spaces</h2>
         <Button variant="primary" size="sm" onClick={onNew}>
           <PlusIcon width={13} height={13} />
-          New course
+          New space
         </Button>
       </div>
 
       {courses.length === 0 ? (
-        <EmptyState title="No courses" hint="Add a course to organize assignments" />
+        <EmptyState title="No spaces" hint="Add a Space to organize your tasks" />
       ) : (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {courses.map((course) => {
@@ -44,18 +44,18 @@ export function CoursesView({ onEdit, onDelete, onNew }: CoursesViewProps) {
             return (
               <div
                 key={course.id}
-                className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-strong"
+                className="group flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 transition-colors hover:border-line-strong"
               >
                 <div
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold"
                   style={{ backgroundColor: `${course.color}22`, color: course.color }}
                 >
-                  {course.code.slice(0, 2) || 'CO'}
+                  {(course.code || course.name).slice(0, 2)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-medium text-ink">{course.name}</p>
                   <p className="truncate text-[11px] text-ink-3">
-                    {course.code}
+                    {course.code || course.name}
                     {course.instructor ? ` · ${course.instructor}` : ''}
                   </p>
                 </div>
@@ -68,7 +68,7 @@ export function CoursesView({ onEdit, onDelete, onNew }: CoursesViewProps) {
                 <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                   <button
                     type="button"
-                    title="Edit course"
+                    title="Edit space"
                     onClick={() => onEdit(course)}
                     className="rounded-md p-1 text-ink-3 transition-colors hover:bg-white/[0.08] hover:text-ink"
                   >
@@ -76,13 +76,21 @@ export function CoursesView({ onEdit, onDelete, onNew }: CoursesViewProps) {
                   </button>
                   <button
                     type="button"
-                    title="Delete course"
+                    title="Delete space"
                     onClick={() => onDelete(course)}
                     className="rounded-md p-1 text-ink-3 transition-colors hover:bg-[#f87171]/[0.12] hover:text-[#f87171]"
                   >
                     <TrashIcon width={13} height={13} />
                   </button>
                 </div>
+                <details className="w-full text-[12px] text-ink-2">
+                  <summary className="cursor-pointer">View tasks ({c.total})</summary>
+                  <ul className="mt-2 space-y-1">
+                    {tasks.filter(t => t.courseId === course.id).map(t => (
+                      <li key={t.id}>{t.title} · {t.completed ? 'Completed' : 'Open'} · {t.category === 'academic' ? 'Academic' : 'Personal'}</li>
+                    ))}
+                  </ul>
+                </details>
               </div>
             )
           })}

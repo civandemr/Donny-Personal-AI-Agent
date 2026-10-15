@@ -40,10 +40,11 @@ interface TasksViewProps {
 }
 
 export function TasksView({ onEdit, onDelete, onNew }: TasksViewProps) {
-  const { tasks, toggleTask } = useStore()
+  const { tasks, courses, toggleTask } = useStore()
   const [tab, setTab] = useState<Tab>('today')
   const [sort, setSort] = useState<Sort>('due')
   const [query, setQuery] = useState('')
+  const [courseId, setCourseId] = useState<number | null>(null)
 
   const dashboard = useMemo(() => dashboardTasks(tasks), [tasks])
 
@@ -69,6 +70,7 @@ export function TasksView({ onEdit, onDelete, onNew }: TasksViewProps) {
         list = dashboard
     }
 
+    if (courseId != null) list = list.filter(t => t.courseId === courseId)
     if (query.trim()) {
       const q = query.trim().toLowerCase()
       list = list.filter((t) => t.title.toLowerCase().includes(q))
@@ -85,7 +87,7 @@ export function TasksView({ onEdit, onDelete, onNew }: TasksViewProps) {
         list = tab === 'past' ? [...list].sort((a, b) => compareDue(b, a)) : sortByDue(list)
     }
     return list
-  }, [tasks, dashboard, tab, sort, query])
+  }, [tasks, dashboard, tab, sort, query, courseId])
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'today', label: 'Today', count: dueTodayTasks(tasks).length },
@@ -108,6 +110,12 @@ export function TasksView({ onEdit, onDelete, onNew }: TasksViewProps) {
             className="w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-3"
           />
         </div>
+        <select aria-label="Filter by Space" value={courseId ?? ''}
+          onChange={e => setCourseId(e.target.value ? Number(e.target.value) : null)}
+          className="h-8 rounded-lg border border-line bg-surface px-2 text-[12px] text-ink-2 outline-none">
+          <option value="">All Spaces</option>
+          {courses.map(c => <option key={c.id} value={c.id}>{c.code || c.name}</option>)}
+        </select>
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as Sort)}

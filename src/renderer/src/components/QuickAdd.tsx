@@ -1,3 +1,4 @@
+import { SPACE_COPY } from '@shared/spaces'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Category, Priority } from '@shared/types'
 import { useStore } from '../store'
@@ -43,7 +44,7 @@ export function QuickAdd({
       title: value,
       priority,
       category,
-      courseId: category === 'academic' ? courseId : null,
+      courseId: courseId,
       dueDate: dueDate || null,
       dueTime: dueDate ? dueTime : null
     })
@@ -111,16 +112,16 @@ export function QuickAdd({
             ))}
           </div>
 
-          {category === 'academic' && (
+          {(
             <select
               value={courseId ?? ''}
               onChange={(e) => setCourseId(e.target.value ? Number(e.target.value) : null)}
               className="h-[26px] rounded-lg border border-line bg-surface px-2 text-[11px] text-ink-2 outline-none"
             >
-              <option value="">No course</option>
+              <option value="">{SPACE_COPY.unassigned}</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code}
+                  {c.code || c.name}
                 </option>
               ))}
             </select>

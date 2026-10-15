@@ -1,123 +1,174 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useStore } from '../store'
+import { ProfilePanel } from '../components/ProfilePanel'
 import { IntegrationsPanel } from '../components/IntegrationsPanel'
 import { AISettingsPanel } from '../components/AISettingsPanel'
-import { ProfilePanel } from '../components/ProfilePanel'
+import { QuickAccessSection } from '../components/QuickAccess'
+import { APP_DISPLAY_NAME, IS_DEV } from '../lib/runtime'
+import {
+  CalendarIcon,
+  ChatIcon,
+  GearIcon,
+  InboxIcon,
+  InfoIcon,
+  SparkleIcon
+} from '../components/Icon'
+import '../styles/settings.css'
 
 const ACCENT_PRESETS = ['#9a79f2', '#7c8cf8', '#5b8def', '#6bd3c6', '#f0a86a', '#f87171']
 
-function Toggle({
-  checked,
-  onChange,
-  label,
-  hint
-}: {
-  checked: boolean
-  onChange: (v: boolean) => void
-  label: string
-  hint: string
-}) {
+type CategoryId = 'general' | 'appearance' | 'personalization' | 'integrations' | 'ai' | 'about'
+
+const CATEGORIES: { id: CategoryId; label: string; Icon: ComponentType<{ width?: number; height?: number }> }[] = [
+  { id: 'general', label: 'General', Icon: GearIcon },
+  { id: 'appearance', label: 'Appearance', Icon: SparkleIcon },
+  { id: 'personalization', label: 'Personalization', Icon: InboxIcon },
+  { id: 'integrations', label: 'Integrations', Icon: CalendarIcon },
+  { id: 'ai', label: 'AI & Models', Icon: ChatIcon },
+  { id: 'about', label: 'About', Icon: InfoIcon }
+]
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-1">
-      <div>
-        <p className="text-[13px] font-medium text-ink">{label}</p>
-        <p className="text-[11px] text-ink-3">{hint}</p>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`settings-switch ${checked ? 'is-on' : ''}`}
+    >
+      <span className="settings-switch-knob" />
+    </button>
+  )
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="settings-row">
+      <div className="settings-row-text">
+        <p className="settings-row-label">{label}</p>
+        {hint && <p className="settings-row-hint">{hint}</p>}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-accent' : 'bg-white/[0.14]'
-        }`}
-      >
-        <span
-          className={`absolute left-[2px] top-[2px] h-[18px] w-[18px] rounded-full bg-white transition-transform duration-200 ease-out ${
-            checked ? 'translate-x-4' : 'translate-x-0'
-          }`}
-        />
+      {children}
+    </div>
+  )
+}
+
+function GeneralSettings() {
+  const { prefs, setPrefs, setAlwaysOnTop } = useStore()
+  return (
+    <div className="settings-group">
+      <h3 className="settings-group-title">Window</h3>
+      <Row label="Always on top" hint="Keep Donny floating above other windows">
+        <Switch checked={prefs.alwaysOnTop} onChange={(v) => void setAlwaysOnTop(v)} label="Always on top" />
+      </Row>
+      <Row label="Launch at login" hint="Start Donny automatically when you log in">
+        <Switch checked={prefs.launchAtLogin} onChange={(v) => void setPrefs({ launchAtLogin: v })} label="Launch at login" />
+      </Row>
+    </div>
+  )
+}
+
+function AppearanceSettings() {
+  const { prefs, setPrefs } = useStore()
+  return (
+    <div className="settings-group">
+      <h3 className="settings-group-title">Accent color</h3>
+      <div className="settings-accents">
+        {ACCENT_PRESETS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => void setPrefs({ accent: c })}
+            className={`settings-accent ${prefs.accent === c ? 'is-active' : ''}`}
+            style={{ backgroundColor: c }}
+            aria-label={`Accent ${c}`}
+            aria-pressed={prefs.accent === c}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AboutSettings({ version }: { version: string }) {
+  return (
+    <div className="settings-group">
+      <div className="settings-about">
+        <p className="settings-about-name">Donny</p>
+        <p className="settings-about-tagline">Your second mind — a general-purpose personal AI assistant.</p>
+        <p className="settings-about-meta">
+          {APP_DISPLAY_NAME} {version || '—'} · All data is stored locally on this Mac.
+        </p>
+        {IS_DEV && <span className="settings-dev-badge">DEVELOPMENT BUILD</span>}
+      </div>
+      <button type="button" onClick={() => window.donny.app.quit()} className="settings-danger">
+        Quit Donny
       </button>
     </div>
   )
 }
 
+function CategoryPage({ id, version }: { id: CategoryId; version: string }) {
+  switch (id) {
+    case 'general':
+      return <GeneralSettings />
+    case 'appearance':
+      return <AppearanceSettings />
+    case 'personalization':
+      return <ProfilePanel />
+    case 'integrations':
+      return (
+        <>
+          <IntegrationsPanel />
+          <QuickAccessSection />
+        </>
+      )
+    case 'ai':
+      return <AISettingsPanel />
+    case 'about':
+      return <AboutSettings version={version} />
+  }
+}
+
 export function SettingsView() {
-  const { prefs, setPrefs, setAlwaysOnTop } = useStore()
+  const [category, setCategory] = useState<CategoryId>('general')
   const [version, setVersion] = useState('')
 
   useEffect(() => {
     void window.donny.app.getInfo().then((info) => setVersion(info.version))
   }, [])
 
+  const active = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0]
+
   return (
-    <div className="h-full overflow-y-auto p-5">
-      <h2 className="mb-2 text-[15px] font-semibold text-ink">Settings</h2>
-
-      <div className="max-w-md space-y-4">
-        <section className="rounded-2xl border border-line bg-surface p-4">
-          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-            Window
-          </h3>
-          <Toggle
-            checked={prefs.alwaysOnTop}
-            onChange={(v) => void setAlwaysOnTop(v)}
-            label="Always on top"
-            hint="Keep Donny floating above other windows"
-          />
-          <div className="my-2 h-px bg-line" />
-          <Toggle
-            checked={prefs.launchAtLogin}
-            onChange={(v) => void setPrefs({ launchAtLogin: v })}
-            label="Launch at login"
-            hint="Start Donny when you log in"
-          />
-        </section>
-
-        <section className="rounded-2xl border border-line bg-surface p-4">
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-            Appearance
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {ACCENT_PRESETS.map((c) => (
+    <div className="donny-settings">
+      <div className="donny-settings-grid">
+        <aside className="donny-settings-nav">
+          <h2 className="donny-settings-nav-title">Settings</h2>
+          <nav className="donny-settings-nav-list" aria-label="Settings categories">
+            {CATEGORIES.map(({ id, label, Icon }) => (
               <button
-                key={c}
+                key={id}
                 type="button"
-                onClick={() => void setPrefs({ accent: c })}
-                className={`h-7 w-7 rounded-full transition-transform ${
-                  prefs.accent === c
-                    ? 'scale-110 ring-2 ring-white/60 ring-offset-2 ring-offset-surface'
-                    : ''
-                }`}
-                style={{ backgroundColor: c }}
-                aria-label={`Accent ${c}`}
-              />
+                onClick={() => setCategory(id)}
+                aria-current={category === id ? 'page' : undefined}
+                className={`donny-settings-nav-item ${category === id ? 'is-active' : ''}`}
+              >
+                <Icon width={15} height={15} />
+                <span>{label}</span>
+              </button>
             ))}
+          </nav>
+        </aside>
+
+        <div className="donny-settings-content">
+          <div className="donny-settings-content-inner">
+            <h2 className="donny-settings-category-title">{active.label}</h2>
+            <CategoryPage id={category} version={version} />
           </div>
-        </section>
-
-        <ProfilePanel />
-
-        <IntegrationsPanel />
-
-        <AISettingsPanel />
-
-        <section className="rounded-2xl border border-line bg-surface p-4">
-          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-            About
-          </h3>
-          <p className="text-[13px] text-ink">Donny {version}</p>
-          <p className="mt-0.5 text-[11px] text-ink-3">
-            A widget-first productivity app for students. All data is stored locally.
-          </p>
-          <button
-            type="button"
-            onClick={() => window.donny.app.quit()}
-            className="mt-3 rounded-lg px-3 py-1.5 text-[12px] font-medium text-[#f87171] transition-colors hover:bg-[#f87171]/[0.12]"
-          >
-            Quit Donny
-          </button>
-        </section>
+        </div>
       </div>
     </div>
   )

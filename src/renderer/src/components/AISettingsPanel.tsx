@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AIConfigState, AIUsageSummary } from '@shared/types'
+import type { AIConfigState } from '@shared/types'
 import { Button, Dot } from './ui'
-import { AIUsageSection } from './AIUsageSection'
 
 export function AISettingsPanel() {
   const [config, setConfig] = useState<AIConfigState | null>(null)
-  const [usage, setUsage] = useState<AIUsageSummary | null>(null)
   const [keyInput, setKeyInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [test, setTest] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [cfg, usg] = await Promise.all([
-      window.donny.ai.getConfig(),
-      window.donny.ai.getUsage()
-    ])
-    setConfig(cfg)
-    setUsage(usg)
+    setConfig(await window.donny.ai.getConfig())
   }, [])
 
   useEffect(() => {
@@ -84,7 +77,7 @@ export function AISettingsPanel() {
       </div>
 
       <p className="mb-3 text-[11px] leading-relaxed text-ink-3">
-        When AI Chat is enabled, relevant task and course information may be sent to DeepSeek to
+        When AI Chat is enabled, relevant task and space information may be sent to DeepSeek to
         answer your questions. API keys are stored encrypted in the macOS Keychain and are never
         exposed to the app UI. Donny keeps working fully offline when AI is disabled.
       </p>
@@ -127,7 +120,7 @@ export function AISettingsPanel() {
         </label>
         <label className="flex items-center justify-between gap-3">
           <span className="text-[12px] text-ink-2">
-            I consent to sending relevant task/course data to DeepSeek
+            I consent to sending relevant task/space data to DeepSeek
           </span>
           <input
             type="checkbox"
@@ -191,7 +184,6 @@ export function AISettingsPanel() {
         </div>
       </div>
 
-      {usage && <AIUsageSection usage={usage} onRefresh={() => void load()} />}
     </section>
   )
 }

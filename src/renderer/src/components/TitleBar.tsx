@@ -1,6 +1,8 @@
 import { NativeWindowControls } from '../shell/NativeWindowControls'
 import { useStore } from '../store'
-import { PinIcon, ChevronDownIcon, SparkleIcon } from './Icon'
+import { PinIcon, ChevronDownIcon } from './Icon'
+import { DonnyCore } from './DonnyCore'
+import type { DonnyCoreState } from '../lib/coreState'
 import { APP_DISPLAY_NAME, IS_DEV } from '../lib/runtime'
 
 interface TitleBarProps {
@@ -8,9 +10,36 @@ interface TitleBarProps {
   onTogglePresentation?: () => void
   onCollapse: () => void
   onOpenChat: () => void
+  assistantOpen?: boolean
+  onToggleAssistant?: () => void
+  coreState?: DonnyCoreState
 }
 
-export function TitleBar({ onCollapse, onOpenChat, onTogglePresentation, presence = false }: TitleBarProps) {
+/**
+ * Labelled control that toggles the existing right-side assistant panel. The
+ * Donny mark plus "Assistant" make the control's purpose obvious. Presentation
+ * only — it reuses the panel's own open state.
+ */
+export function AssistantPanelToggle({ open, onToggle, coreState = 'idle' }: { open: boolean; onToggle: () => void; coreState?: DonnyCoreState }) {
+  const label = open ? 'Hide Assistant' : 'Show Assistant'
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={open}
+      onClick={onToggle}
+      className="donny-assistant-button app-no-drag"
+    >
+      <span className="donny-assistant-mark" aria-hidden="true">
+        <DonnyCore size={18} state={coreState} />
+      </span>
+      <span className="donny-assistant-label">Assistant</span>
+    </button>
+  )
+}
+
+export function TitleBar({ onCollapse, onTogglePresentation, presence = false, assistantOpen = false, onToggleAssistant, coreState }: TitleBarProps) {
   const { prefs, setAlwaysOnTop } = useStore()
 
   if (presence) return (
@@ -75,15 +104,9 @@ export function TitleBar({ onCollapse, onOpenChat, onTogglePresentation, presenc
         >
           <PinIcon width={14} height={14} />
         </button>
-        {!presence && <button
-          type="button"
-          title="Ask Donny"
-          onClick={onOpenChat}
-          className="flex h-7 items-center gap-1 rounded-lg bg-accent px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-accent-strong"
-        >
-          <SparkleIcon width={13} height={13} />
-          <span>Ask Donny</span>
-        </button>}
+        {!presence && onToggleAssistant && (
+          <AssistantPanelToggle open={assistantOpen} onToggle={onToggleAssistant} coreState={coreState} />
+        )}
       </div>
     </div>
   )

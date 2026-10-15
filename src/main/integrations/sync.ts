@@ -122,7 +122,7 @@ async function syncFeed(feed: feedDb.Feed): Promise<void> {
     feedDb.updateFeedSync(feed.id, {
       lastSyncAt: feed.lastSyncAt,
       lastSyncCount: feed.lastSyncCount,
-      lastSyncError: 'Assign a course to this feed before syncing'
+      lastSyncError: 'Assign a space to this feed before syncing'
     })
     return
   }

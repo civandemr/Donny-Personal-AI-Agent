@@ -1,0 +1,183 @@
+/* Donny 2.2 — Calendar visual refinement. Scoped to the Calendar page only;
+   layout, dimensions and spacing are unchanged. */
+
+/* Surfaces — obsidian glass with a hairline edge and soft depth. */
+.donny-cal-card,
+.donny-cal-panel {
+  border-color: transparent;
+  background:
+    radial-gradient(120% 60% at 100% 0%, rgba(150, 120, 245, 0.06), transparent 60%),
+    linear-gradient(180deg, rgba(22, 33, 53, 0.62), rgba(14, 22, 37, 0.52));
+  box-shadow: inset 0 0 0 1px rgba(178, 202, 242, 0.09), inset 0 1px 0 rgba(236, 244, 255, 0.05);
+}
+
+/* Month navigation */
+.donny-cal-navbtn {
+  color: var(--color-ink-3);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.donny-cal-navbtn:hover { background: var(--color-interaction-hover); color: var(--color-ink); }
+
+.donny-cal-weekday { letter-spacing: 0.06em; }
+
+/* Day cells */
+.donny-cal-day {
+  position: relative;
+  color: var(--color-ink);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background var(--motion-fast), box-shadow var(--motion-fast), color var(--motion-fast);
+}
+.donny-cal-day:hover { background: rgba(125, 190, 255, 0.08); }
+.donny-cal-day:active { background: rgba(125, 190, 255, 0.13); }
+.donny-cal-day.is-outside { color: var(--color-ink-3); opacity: 0.38; }
+
+/* Today — outlined ice-blue, clearly distinct from the filled selection. */
+.donny-cal-day.is-today {
+  color: #dcebff;
+  background: rgba(125, 190, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(125, 190, 255, 0.4);
+}
+.donny-cal-day.is-today .donny-cal-daynum { color: #cfe2ff; font-weight: 600; }
+
+/* Selected — restrained electric-blue → iris fill. */
+.donny-cal-day.is-selected {
+  color: #f4f8ff;
+  background: linear-gradient(155deg, rgba(74, 108, 220, 0.95), rgba(120, 150, 250, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px -12px rgba(70, 110, 220, 0.8);
+}
+.donny-cal-day.is-selected.is-today {
+  background: linear-gradient(155deg, rgba(74, 108, 220, 0.96), rgba(120, 150, 250, 0.86));
+  box-shadow:
+    inset 0 0 0 1.5px rgba(214, 233, 255, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 8px 20px -12px rgba(70, 110, 220, 0.85);
+}
+
+/* Event indicators — readable, restrained, course colors preserved inline. */
+.donny-cal-dot {
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+.donny-cal-more { font-variant-numeric: tabular-nums; }
+
+/* Today / selected panel rows — subtle material on hover, scoped to this page. */
+.donny-cal-tasks .group:hover { background: rgba(150, 182, 240, 0.06); }
+
+@media (prefers-reduced-motion: reduce) {
+  .donny-cal-day,
+  .donny-cal-navbtn { transition: none; }
+}
+
+/* Month/year heading — clickable entry to the Time Navigator */
+.donny-cal-heading {
+  border-radius: 8px;
+  padding: 3px 7px;
+  margin-left: -7px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.donny-cal-heading:hover { background: var(--color-interaction-hover); }
+.donny-cal-heading:active { background: var(--color-interaction-pressed); }
+
+/* Time Navigator popover — rendered on body, so it carries its own tokens. */
+.donny-cal-nav {
+  --color-line: rgba(178, 202, 242, 0.1);
+  --color-line-strong: rgba(178, 202, 242, 0.2);
+  --color-ink: #eef3fb;
+  --color-ink-2: #a9b8d0;
+  --color-ink-3: #7f90a9;
+  --color-interaction-hover: rgba(150, 182, 240, 0.08);
+  --color-interaction-pressed: rgba(150, 182, 240, 0.14);
+  --donny-blue: 125 190 255;
+  --donny-iris: 165 145 250;
+  position: fixed;
+  z-index: 80;
+  width: 292px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--color-line-strong);
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgb(var(--donny-iris) / 0.1), transparent 60%),
+    linear-gradient(180deg, rgba(24, 35, 58, 0.98), rgba(15, 23, 39, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(236, 244, 255, 0.07),
+    0 24px 60px -28px rgba(0, 0, 0, 0.9);
+  color: var(--color-ink);
+  outline: none;
+}
+
+.donny-cal-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.donny-cal-nav-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--color-ink-3);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.donny-cal-nav-arrow:hover { background: var(--color-interaction-hover); color: var(--color-ink); }
+
+.donny-cal-nav-years {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+.donny-cal-nav-years::-webkit-scrollbar { display: none; }
+
+.donny-cal-nav-year {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-2);
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.donny-cal-nav-year:hover { background: var(--color-interaction-hover); color: var(--color-ink); }
+.donny-cal-nav-year.is-current { color: var(--color-ink); box-shadow: inset 0 0 0 1px rgb(var(--donny-blue) / 0.35); }
+.donny-cal-nav-year.is-active {
+  color: #f4f8ff;
+  background: linear-gradient(150deg, rgb(var(--donny-blue) / 0.55), rgb(var(--donny-iris) / 0.38));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.donny-cal-nav-months {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 10px;
+}
+.donny-cal-nav-month {
+  padding: 7px 0;
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--color-ink-2);
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.donny-cal-nav-month:hover { background: var(--color-interaction-hover); color: var(--color-ink); }
+.donny-cal-nav-month.is-active {
+  color: #f4f8ff;
+  background: linear-gradient(150deg, rgb(var(--donny-blue) / 0.5), rgb(var(--donny-iris) / 0.34));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .donny-cal-nav-year,
+  .donny-cal-nav-month,
+  .donny-cal-nav-arrow,
+  .donny-cal-heading { transition: none; }
+}
