@@ -6,11 +6,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode
 } from 'react'
 import type { AIConfigState, ApprovalProposal, Conversation } from '@shared/types'
 import { coreStateFor, type DonnyCoreState } from './lib/coreState'
 import { ChatEventGate } from './lib/chatEventGate'
+import { createConversationStreams } from './lib/conversationStreams'
 import { friendlyErrorMessage } from './lib/chatErrors'
 
 export interface UiMessage {
@@ -53,6 +55,11 @@ const ConversationContext = createContext<ConversationValue | null>(null)
  * One owner for conversation + approval state so Focus and Workspace present the
  * same session. All provider calls, streaming gates, and approval authority stay
  * in their existing main-process owners; this only lifts renderer state.
+ *
+ * Streaming state is scoped per conversation: the visible stream is derived from
+ * the active conversation, so switching conversations, starting a new chat, or
+ * clearing/deleting a conversation can never lock the composer or leak another
+ * conversation's text/tool indicator into the current view.
  */
 export function ConversationProvider({ children }: { children: ReactNode }): ReactNode {
   const [config, setConfig] = useState<AIConfigState | null>(null)
@@ -60,13 +67,17 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
   const [activeId, setActiveId] = useState<number | null>(null)
   const [messages, setMessages] = useState<UiMessage[]>([])
   const [proposals, setProposals] = useState<ApprovalProposal[]>([])
-  const [streaming, setStreaming] = useState(false)
-  const [streamText, setStreamText] = useState('')
-  const [pendingTool, setPendingTool] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const activeIdRef = useRef<number | null>(null)
   const streamEvents = useRef(new ChatEventGate())
+  const [streams] = useState(() => createConversationStreams())
+  const streamSnapshot = useSyncExternalStore(streams.subscribe, streams.getSnapshot, streams.getSnapshot)
+
+  const activeStream = activeId != null ? streamSnapshot[activeId] : undefined
+  const streaming = activeStream != null
+  const streamText = activeStream?.text ?? ''
+  const pendingTool = activeStream?.pendingTool ?? null
 
   useEffect(() => {
     activeIdRef.current = activeId
@@ -81,7 +92,6 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
   const selectConversation = useCallback(async (id: number): Promise<void> => {
     setActiveId(id)
     setError(null)
-    setStreamText('')
     const [msgs, proposalList] = await Promise.all([
       window.donny.ai.getConversation(id),
       window.donny.ai.listProposals(id)
@@ -118,54 +128,52 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
   useEffect(() => {
     return window.donny.ai.onStream((event) => {
       if (!streamEvents.current.accept(event)) return
-      if (event.conversationId !== activeIdRef.current) return
+      const conversationId = event.conversationId
+      const isActive = conversationId === activeIdRef.current
       if (event.type === 'started') {
-        setStreaming(true)
-        setStreamText('')
-        setPendingTool(null)
+        streams.started(conversationId, event.requestId)
       } else if (event.type === 'delta') {
-        setPendingTool(null)
-        setStreamText((prev) => prev + event.text)
+        streams.delta(conversationId, event.requestId, event.text)
       } else if (event.type === 'tool') {
-        setPendingTool(event.name)
+        streams.tool(conversationId, event.requestId, event.name)
       } else if (event.type === 'proposal') {
-        setPendingTool(null)
-        setProposals((prev) => {
-          const others = prev.filter((p) => p.id !== event.proposal.id)
-          return [...others, event.proposal].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
-        })
+        if (isActive) {
+          setProposals((prev) => {
+            const others = prev.filter((p) => p.id !== event.proposal.id)
+            return [...others, event.proposal].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+          })
+        }
       } else if (event.type === 'done') {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: event.messageId,
-            role: 'assistant',
-            content: event.content,
-            createdAt: new Date().toISOString()
-          }
-        ])
-        setStreamText('')
-        setPendingTool(null)
-        setStreaming(false)
-        void loadConversations()
+        streams.finish(conversationId)
+        if (isActive) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: event.messageId,
+              role: 'assistant',
+              content: event.content,
+              createdAt: new Date().toISOString()
+            }
+          ])
+          void loadConversations()
+        }
       } else if (event.type === 'error') {
-        setStreamText((prev) => {
-          if (prev.trim()) {
-            setMessages((m) => [
-              ...m,
-              { id: `p${Date.now()}`, role: 'assistant', content: prev, createdAt: new Date().toISOString() }
+        const cleared = streams.finish(conversationId)
+        if (isActive) {
+          const partial = cleared?.text ?? ''
+          if (partial.trim()) {
+            setMessages((prev) => [
+              ...prev,
+              { id: `p${Date.now()}`, role: 'assistant', content: partial, createdAt: new Date().toISOString() }
             ])
           }
-          return ''
-        })
-        setPendingTool(null)
-        setStreaming(false)
-        if (event.reason !== 'cancelled') {
-          setError(friendlyErrorMessage(event.message, event.reason))
+          if (event.reason !== 'cancelled') {
+            setError(friendlyErrorMessage(event.message, event.reason))
+          }
         }
       }
     })
-  }, [loadConversations])
+  }, [streams, loadConversations])
 
   const send = useCallback(
     async (text: string): Promise<void> => {
@@ -183,12 +191,9 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
         ...prev,
         { id: `u${Date.now()}`, role: 'user', content: value, createdAt: new Date().toISOString() }
       ])
-      setStreaming(true)
-      setStreamText('')
       try {
         await window.donny.ai.send(id, value)
       } catch (err) {
-        setStreaming(false)
         setError(friendlyErrorMessage(err instanceof Error ? err.message : 'Failed to send'))
       }
     },
@@ -196,8 +201,7 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
   )
 
   const cancel = useCallback((): void => {
-    if (activeId) window.donny.ai.cancel(activeId)
-    setStreaming(false)
+    if (activeId != null) window.donny.ai.cancel(activeId)
   }, [activeId])
 
   const newConversation = useCallback(async (): Promise<void> => {
@@ -206,30 +210,31 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
     setActiveId(convo.id)
     setMessages([])
     setProposals([])
-    setStreamText('')
     setError(null)
   }, [])
 
   // Start a fresh conversation without writing an empty row: the draft stays
   // local until the first message, which reuses the lazy creation in send().
   const newChat = useCallback((): void => {
-    if (streaming && activeId) window.donny.ai.cancel(activeId)
-    setStreaming(false)
-    setPendingTool(null)
-    setStreamText('')
-    setError(null)
+    if (activeId != null && activeStream != null) {
+      window.donny.ai.cancel(activeId)
+      streams.drop(activeId)
+    }
     setActiveId(null)
     setMessages([])
     setProposals([])
-  }, [streaming, activeId])
+    setError(null)
+  }, [activeId, activeStream, streams])
 
   const clearConversation = useCallback(async (): Promise<void> => {
     if (!activeId) return
-    await window.donny.ai.clearConversation(activeId)
+    const id = activeId
+    await window.donny.ai.clearConversation(id)
+    streams.drop(id)
     setMessages([])
     setProposals([])
     setError(null)
-  }, [activeId])
+  }, [activeId, streams])
 
   const copyConversation = useCallback(async (): Promise<boolean> => {
     if (messages.length === 0) return false
@@ -248,13 +253,14 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
   const removeConversation = useCallback(
     async (id: number): Promise<void> => {
       const list = await window.donny.ai.deleteConversation(id)
+      streams.drop(id)
       setConversations(list)
       if (id === activeId) {
         if (list.length > 0) await selectConversation(list[0].id)
         else await newConversation()
       }
     },
-    [activeId, selectConversation, newConversation]
+    [activeId, selectConversation, newConversation, streams]
   )
 
   const updateProposal = useCallback((updated: ApprovalProposal): void => {

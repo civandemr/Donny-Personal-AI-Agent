@@ -5,6 +5,18 @@ import { IS_DEV } from '../runtimeConfig'
 
 let db: DatabaseSync | null = null
 
+/**
+ * Detach imported tasks whose feed no longer exists. This repairs pre-existing
+ * orphans (a task with `feed_id` pointing at a deleted feed) without deleting
+ * any user data: the task keeps its title/notes/dates and becomes an ordinary,
+ * editable manual task.
+ */
+export const ORPHAN_DETACH_MIGRATION = `
+  UPDATE tasks
+  SET external_source = NULL, external_id = NULL, external_url = NULL, feed_id = NULL, recurrence_id = NULL
+  WHERE feed_id IS NOT NULL AND feed_id NOT IN (SELECT id FROM feeds);
+  `
+
 const MIGRATIONS: string[] = [
   `
   CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -192,7 +204,8 @@ const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL
   );
   INSERT OR IGNORE INTO user_profile (id, updated_at) VALUES (1, '2026-01-01T00:00:00.000Z');
-  `
+  `,
+  ORPHAN_DETACH_MIGRATION
 ]
 
 const SEED_COURSES: { name: string; code: string; color: string }[] = [

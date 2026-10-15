@@ -23,6 +23,27 @@ interface TaskRow {
 const VALID_PRIORITIES = new Set<Priority>(['urgent', 'high', 'medium', 'low'])
 const VALID_CATEGORIES = new Set<Category>(['academic', 'personal'])
 
+function externalSourceLabel(source: string | null): string {
+  return source === 'brightspace' ? 'Brightspace' : 'an imported calendar'
+}
+
+/**
+ * Imported tasks are read-only: their content is owned by the feed and would be
+ * silently overwritten on the next sync. Only completion toggling is preserved
+ * (upsertExternal keeps `completed`), so a completion-only patch is allowed.
+ */
+function isCompletionOnly(patch: TaskPatch): boolean {
+  return (
+    patch.title === undefined &&
+    patch.notes === undefined &&
+    patch.priority === undefined &&
+    patch.category === undefined &&
+    patch.courseId === undefined &&
+    patch.dueDate === undefined &&
+    patch.dueTime === undefined
+  )
+}
+
 function mapTask(row: TaskRow): Task {
   return {
     id: row.id,
@@ -93,6 +114,9 @@ export function createTask(input: TaskInput): Task {
 export function updateTask(id: number, patch: TaskPatch): Task {
   const current = getTask(id)
   if (!current) throw new Error(`Task ${id} not found`)
+  if (current.externalSource != null && !isCompletionOnly(patch)) {
+    throw new Error(`This task is managed by ${externalSourceLabel(current.externalSource)} and cannot be edited.`)
+  }
 
   const title = patch.title !== undefined ? patch.title.trim() : current.title
   if (!title) throw new Error('Task title is required')
@@ -235,5 +259,10 @@ export function deleteImportedTasks(): number {
 }
 
 export function deleteTask(id: number): void {
+  const current = getTask(id)
+  if (!current) return
+  if (current.externalSource != null) {
+    throw new Error(`This task is managed by ${externalSourceLabel(current.externalSource)} and cannot be deleted.`)
+  }
   getDb().prepare('DELETE FROM tasks WHERE id = ?').run(id)
 }

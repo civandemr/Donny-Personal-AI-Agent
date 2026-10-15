@@ -102,5 +102,24 @@ export function updateCourse(id: number, patch: CoursePatch): Course {
 }
 
 export function deleteCourse(id: number): void {
-  getDb().prepare('DELETE FROM courses WHERE id = ?').run(id)
+  const db = getDb()
+  db.exec('BEGIN IMMEDIATE;')
+  try {
+    // Detach imported tasks owned by this Space's feeds, or assigned directly to
+    // the Space (one-time ICS file imports). Deleting a Space must never leave
+    // tasks with a dangling feed_id or un-syncable external metadata: those tasks
+    // become ordinary manual tasks (recoverable and editable). Manual tasks keep
+    // their data and are simply unassigned by the course_id SET NULL cascade.
+    db.prepare(
+      `UPDATE tasks
+       SET external_source = NULL, external_id = NULL, external_url = NULL, feed_id = NULL, recurrence_id = NULL
+       WHERE feed_id IN (SELECT id FROM feeds WHERE course_id = ?)
+          OR (course_id = ? AND external_source IS NOT NULL)`
+    ).run(id, id)
+    db.prepare('DELETE FROM courses WHERE id = ?').run(id)
+    db.exec('COMMIT;')
+  } catch (err) {
+    db.exec('ROLLBACK;')
+    throw err
+  }
 }
