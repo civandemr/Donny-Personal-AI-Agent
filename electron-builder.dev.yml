@@ -13,6 +13,8 @@ npmRebuild: false
 mac:
   category: public.app-category.productivity
   icon: build/icon-dev.icns
+  identity: 69C8326EC371527649454A00C1A10A5EB901B0BC
+  type: development
   target:
     - target: dir
       arch:
