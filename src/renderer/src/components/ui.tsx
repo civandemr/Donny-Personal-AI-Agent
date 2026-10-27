@@ -16,10 +16,20 @@ interface CheckboxProps extends Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'a
   onChange: (checked: boolean) => void
   tone?: string
   size?: number
+  /** Expands the clickable target without enlarging the visible control. */
+  hitSize?: number
 }
 
-export function Checkbox({ checked, onChange, tone, size = 18, ...rest }: CheckboxProps) {
+export function Checkbox({ checked, onChange, tone, size = 18, hitSize, ...rest }: CheckboxProps) {
   const color = tone ?? 'var(--color-accent)'
+  const style = {
+    width: size,
+    height: size,
+    borderColor: checked ? color : 'var(--checkbox-border, var(--color-control-border))',
+    backgroundColor: checked ? color : 'transparent',
+    ...(hitSize ? { '--checkbox-hit-size': `${hitSize}px` } : {})
+  } as CSSProperties
+
   return (
     <button
       type="button"
@@ -27,17 +37,16 @@ export function Checkbox({ checked, onChange, tone, size = 18, ...rest }: Checkb
       aria-label="Toggle completion"
       {...rest}
       aria-checked={checked}
+      data-checkbox-ring
+      data-checked={checked ? 'true' : 'false'}
       onClick={(e) => {
         e.stopPropagation()
         onChange(!checked)
       }}
-      className="ui-checkbox group relative shrink-0 rounded-full border transition-[transform,background-color,border-color] duration-[var(--motion-feedback)] ease-out app-no-drag active:scale-[0.85] disabled:opacity-[var(--opacity-disabled)] disabled:pointer-events-none"
-      style={{
-        width: size,
-        height: size,
-        borderColor: checked ? color : 'var(--color-control-border)',
-        backgroundColor: checked ? color : 'transparent'
-      }}
+      className={`ui-checkbox group relative shrink-0 rounded-full border transition-[transform,background-color,border-color] duration-[var(--motion-feedback)] ease-out app-no-drag active:scale-[0.85] disabled:opacity-[var(--opacity-disabled)] disabled:pointer-events-none ${
+        hitSize ? 'ui-checkbox-hit' : ''
+      }`}
+      style={style}
     >
       {checked && (
         <span

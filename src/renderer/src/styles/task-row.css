@@ -1,0 +1,50 @@
+/* Donny 2.2 — Shared interactive task row. Used by Tasks, Calendar, and Focus. */
+.task-row {
+  position: relative;
+  cursor: default;
+  transition: background-color 160ms var(--ease-standard);
+}
+
+.task-row:hover {
+  background-color: rgba(122, 158, 208, 0.07);
+}
+
+.task-row.is-selected,
+.task-row.is-selected:hover {
+  background-color: rgba(126, 174, 236, 0.09);
+}
+
+.task-row:focus-visible {
+  outline: 1px solid rgba(125, 190, 255, 0.65);
+  outline-offset: 1px;
+}
+
+/* A 44px hit target that does not grow the visible circle or the row. */
+.ui-checkbox-hit::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--checkbox-hit-size, 44px);
+  height: var(--checkbox-hit-size, 44px);
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+}
+
+/* The completion circle becomes slightly more legible with the row. */
+.task-row:hover [data-checkbox-ring],
+.task-row:focus-within [data-checkbox-ring] {
+  --checkbox-border: rgba(178, 202, 242, 0.52);
+}
+
+.task-row .ui-checkbox:focus-visible {
+  outline: 1px solid rgba(125, 190, 255, 0.65);
+  outline-offset: 3px;
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-row {
+    transition: none;
+  }
+}

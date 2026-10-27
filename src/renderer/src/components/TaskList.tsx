@@ -1,6 +1,12 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Course, Task } from '@shared/types'
 import { useStore } from '../store'
+import {
+  getSelectedTaskId,
+  setSelectedTaskId,
+  subscribeTaskSelection
+} from '../lib/taskSelection'
 import { TaskRow } from './TaskRow'
 import { EmptyState } from './ui'
 
@@ -26,6 +32,12 @@ export function TaskList({
   showPriority = true
 }: TaskListProps) {
   const { courses } = useStore()
+  const listRef = useRef<HTMLDivElement>(null)
+  const selectedTaskId = useSyncExternalStore(
+    subscribeTaskSelection,
+    getSelectedTaskId,
+    getSelectedTaskId
+  )
 
   const courseById = useMemo(() => {
     const map = new Map<number, Course>()
@@ -33,12 +45,39 @@ export function TaskList({
     return map
   }, [courses])
 
+  const onSelect = useCallback((id: number | null) => {
+    setSelectedTaskId(id)
+  }, [])
+
+  const handleKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Escape' && selectedTaskId !== null) {
+        event.stopPropagation()
+        setSelectedTaskId(null)
+        return
+      }
+
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      const current = (event.target as HTMLElement).closest<HTMLElement>('[data-task-row]')
+      if (!current) return
+      const rows = Array.from(
+        listRef.current?.querySelectorAll<HTMLElement>('[data-task-row]') ?? []
+      )
+      const next = rows[rows.indexOf(current) + (event.key === 'ArrowDown' ? 1 : -1)]
+      if (next) {
+        event.preventDefault()
+        next.focus()
+      }
+    },
+    [selectedTaskId]
+  )
+
   if (tasks.length === 0) {
     return <EmptyState title={emptyTitle} hint={emptyHint} />
   }
 
   return (
-    <div className="space-y-0.5">
+    <div ref={listRef} className="space-y-0.5" onKeyDown={handleKeyDown}>
       {tasks.map((task) => (
         <TaskRow
           key={task.id}
@@ -47,6 +86,8 @@ export function TaskList({
           onToggle={onToggle}
           onEdit={onEdit}
           onDelete={onDelete}
+          selected={selectedTaskId === task.id}
+          onSelect={onSelect}
           showCourse={showCourse}
           showPriority={showPriority}
         />

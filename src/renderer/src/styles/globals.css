@@ -4,6 +4,7 @@
 @import './presence.css';
 @import './focus.css';
 @import './calendar.css';
+@import './task-row.css';
 
 :root {
   color-scheme: dark;

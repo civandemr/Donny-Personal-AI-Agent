@@ -62,8 +62,7 @@
 }
 .donny-cal-more { font-variant-numeric: tabular-nums; }
 
-/* Today / selected panel rows — subtle material on hover, scoped to this page. */
-.donny-cal-tasks .group:hover { background: rgba(150, 182, 240, 0.06); }
+/* Today / selected panel rows share the interactive TaskRow treatment. */
 
 @media (prefers-reduced-motion: reduce) {
   .donny-cal-day,

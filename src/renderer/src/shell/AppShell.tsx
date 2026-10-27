@@ -10,8 +10,11 @@ import { resolveSurface } from './mode'
 import type { WorkspacePage } from '../lib/navigation'
 import { TaskEditor } from '../components/TaskEditor'
 import { CourseEditor } from '../components/CourseEditor'
+import { Modal } from '../components/Modal'
+import { Button } from '../components/ui'
 import { todayISO } from '../lib/date'
 import { accentForeground, lighten, rgba } from '../lib/color'
+import { clearSelectedTaskId } from '../lib/taskSelection'
 
 interface EditorState {
   task?: Task
@@ -27,6 +30,7 @@ export function AppShell() {
   const surface = resolveSurface(state.layout, state.chatOpen, state.width)
   const presence = surface === 'mini' && !collapsed
   const [taskEditor, setTaskEditor] = useState<EditorState | null>(null)
+  const [pendingDeleteTask, setPendingDeleteTask] = useState<Task | null>(null)
   const [courseEditor, setCourseEditor] = useState<{ course?: Course } | null>(null)
   const [selectedDate, setSelectedDate] = useState<string>(todayISO())
   const [workspacePage, setWorkspacePage] = useState<WorkspacePage>('tasks')
@@ -37,6 +41,7 @@ export function AppShell() {
   useEffect(() => {
     if (collapsed) {
       setTaskEditor(null)
+      setPendingDeleteTask(null)
       setCourseEditor(null)
     }
   }, [collapsed])
@@ -53,12 +58,17 @@ export function AppShell() {
     setTaskEditor({ task })
   }, [])
 
-  const handleDeleteTask = useCallback(
-    (task: Task) => {
-      void deleteTask(task.id)
-    },
-    [deleteTask]
-  )
+  const handleDeleteTask = useCallback((task: Task) => {
+    setPendingDeleteTask(task)
+  }, [])
+
+  const confirmDeleteTask = useCallback(() => {
+    if (!pendingDeleteTask) return
+    const task = pendingDeleteTask
+    setPendingDeleteTask(null)
+    clearSelectedTaskId()
+    void deleteTask(task.id)
+  }, [deleteTask, pendingDeleteTask])
 
   // Navigate to a Workspace page from the unified rail, leaving the conversation.
   const navigateToPage = useCallback(
@@ -168,6 +178,24 @@ export function AppShell() {
           initialDueDate={taskEditor.dueDate}
           onClose={() => setTaskEditor(null)}
         />
+      )}
+      {!collapsed && pendingDeleteTask && (
+        <Modal title="Delete task" onClose={() => setPendingDeleteTask(null)} width={360}>
+          <div className="space-y-4">
+            <p className="text-[13px] leading-relaxed text-ink-2">
+              Delete <span className="font-medium text-ink">“{pendingDeleteTask.title}”</span>? This
+              cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="subtle" size="md" autoFocus onClick={() => setPendingDeleteTask(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" size="md" onClick={confirmDeleteTask}>
+                Delete
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
       {!collapsed && courseEditor && (
         <CourseEditor course={courseEditor.course} onClose={() => setCourseEditor(null)} />
