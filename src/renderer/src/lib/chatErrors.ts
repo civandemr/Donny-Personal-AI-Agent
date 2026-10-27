@@ -11,6 +11,8 @@ export function friendlyErrorMessage(message: string, reason?: ErrorReason): str
   if (reason === 'cancelled') return 'Request stopped.'
   if (reason === 'timeout') return 'The AI service took too long to respond. Please try again.'
   if (reason === 'superseded') return 'Replaced by a newer message.'
+  // A budget stop must reach the user verbatim, not as a generic provider error.
+  if (/monthly AI budget/i.test(message)) return message
   if (/invalid task interpretation|action has an invalid target|unsupported interpretation|invalid interpretation|semantic|finish_reason/i.test(message)) {
     return "I couldn't tell which task you meant. Could you clarify?"
   }

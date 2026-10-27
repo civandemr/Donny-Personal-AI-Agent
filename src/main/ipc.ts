@@ -66,9 +66,10 @@ import {
 } from './assistant/aiConfig'
 import { testConnection } from './assistant/deepseek'
 import { beginProviderUsage } from './assistant/providerUsage'
+import { runConnectionTest } from './assistant/connectionTest'
 import * as convos from './assistant/conversations'
 import * as approvals from './assistant/approvals'
-import { getUsageSummary } from './assistant/usage'
+import { getUsageSummary, assertBudgetAvailable } from './assistant/usage'
 import { cancelRequest, sendMessage, setChatEventListener } from './assistant/chat'
 import type { AIConfigPatch } from '../shared/types'
 
@@ -323,8 +324,14 @@ export function registerIpc(): void {
     const row = getAIConfigRow()
     const apiKey = decryptApiKey(row.apiKeyEnc)
     if (!apiKey) return { ok: false, message: 'No API key configured' }
-    const usage = beginProviderUsage(null, row.model, row)
-    return testConnection({ apiKey, model: row.model, onUsage: usage.onUsage })
+    // Connection tests are billable and must obey the same budget policy as chat.
+    return runConnectionTest({
+      assertBudget: assertBudgetAvailable,
+      test: () => {
+        const usage = beginProviderUsage(null, row.model, row)
+        return testConnection({ apiKey, model: row.model, onUsage: usage.onUsage })
+      }
+    })
   })
 
   handle(IPC.aiGetUsage, () => getUsageSummary())

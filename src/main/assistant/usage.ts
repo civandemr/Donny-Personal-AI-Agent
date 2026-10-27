@@ -1,11 +1,32 @@
 import type { AIUsageSummary } from '../../shared/types'
 import { getAIConfigRow } from './aiConfig'
-import { budgetStatus } from './budget'
+import { BudgetExceededError, budgetExceededMessage, budgetStatus } from './budget'
 import { queryUsageRecords } from './usageStore'
 import { localDateKey, round6, summarizeUsage, type UsageRecord } from './usageStats'
 
 export { budgetStatus } from './budget'
 export { recordUsage } from './usageStore'
+export { BudgetExceededError, isBudgetExceededError } from './budget'
+
+/**
+ * Human-readable reason when the estimated month-to-date cost has reached the
+ * configured budget, otherwise null. Unlimited/invalid budgets never block.
+ */
+export function budgetExceededReason(): string | null {
+  const summary = getUsageSummary()
+  if (!summary.overBudget) return null
+  return budgetExceededMessage(summary.budgetUsd)
+}
+
+/**
+ * Central budget guard. Called immediately before every billable provider
+ * request (each model call in a turn, and connection tests) so a turn can never
+ * exceed the budget by issuing further calls after it is reached.
+ */
+export function assertBudgetAvailable(): void {
+  const reason = budgetExceededReason()
+  if (reason) throw new BudgetExceededError(reason)
+}
 
 export function computeCostUsd(promptTokens: number, completionTokens: number): number {
   const r = getAIConfigRow()

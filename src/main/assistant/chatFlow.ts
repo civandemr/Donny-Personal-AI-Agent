@@ -9,6 +9,7 @@ import { getApprovalHistory, type ProposalHistoryItem } from './approvals'
 import { awarenessPrompt } from './awareness'
 import { getEffectiveTimezone, getProfile } from '../db/profile'
 import { languageInstruction, resolveResponseLanguage } from './language'
+import { isBudgetExceededError } from './budget'
 
 export interface ModelRequest {
   phase: 'interpret' | 'reply'
@@ -234,6 +235,9 @@ ${awarenessPrompt()}` },
     }
   } catch (err) {
     if (!isCurrent()) return
+    // A budget stop is not an interpretation failure: surface it to the user
+    // through the chat stream instead of masking it as a generic reply.
+    if (isBudgetExceededError(err)) throw err
     // An invalid/stale clarification is cleared, never retried as a free-form action.
     reply = failureReply(err, language === 'tr')
     next = { taskIds: state.taskIds }

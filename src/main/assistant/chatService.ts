@@ -13,10 +13,13 @@ type TerminalEvent = Extract<ChatStreamEvent, { type: 'done' | 'error' }>
 /** Real chat lifecycle, with provider/config injection for synthetic integration tests. */
 export function createChatService(deps: {
   prepareConfig: () => ChatConfig
+  /** Throws when the configured budget is exhausted. Checked before every billable model request. */
+  assertBudget?: () => void
   fetchImpl?: typeof fetch
   timeoutMs?: number
 }) {
   const requests = new RequestRegistry()
+  const assertBudget = deps.assertBudget ?? ((): void => {})
   const active = new Map<number, { stop: (reason: StopReason) => void }>()
   let listener: ((event: ChatStreamEvent) => void) | null = null
 
@@ -60,9 +63,13 @@ export function createChatService(deps: {
     async function run(): Promise<void> {
       try {
         const config = deps.prepareConfig()
+        assertBudget()
         await runConversationTurn({ conversationId, text, requestId, isCurrent, emit,
           callModel: async ({ phase, messages, tools }) => {
             if (!isCurrent()) throw new Error('Request cancelled')
+            // Re-check before every billable call: usage recorded by earlier calls
+            // in this same turn is counted, so the turn cannot exceed the budget.
+            assertBudget()
             const usage = beginProviderUsage(conversationId, config.model, config)
             const turn = await streamChatCompletion({
               apiKey: config.apiKey, model: config.model, messages, tools,

@@ -4,6 +4,26 @@ export interface BudgetStatus {
   overBudget: boolean
 }
 
+/** Raised when a billable request is refused because the budget is exhausted. */
+export class BudgetExceededError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BudgetExceededError'
+  }
+}
+
+export function isBudgetExceededError(value: unknown): value is BudgetExceededError {
+  return value instanceof BudgetExceededError
+}
+
+/**
+ * User-facing notice for an exhausted budget. Wording is deliberately
+ * "estimated" — provider costs are not guaranteed before requests complete.
+ */
+export function budgetExceededMessage(budgetUsd: number): string {
+  return `You've reached your estimated monthly AI budget of $${budgetUsd.toFixed(2)}. Raise it in Settings → AI Provider, or wait until next month. Your chats are safe.`
+}
+
 /**
  * Decide whether month-to-date cost reaches the configured budget.
  *

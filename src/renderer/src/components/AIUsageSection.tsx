@@ -242,7 +242,8 @@ export function AIUsageSection({ usage, onRefresh, refreshing = false }: AIUsage
 
       {usage.overBudget && (
         <p className="ai-usage-alert is-over">
-          Monthly budget reached. New AI requests are paused until you raise it or the month resets.
+          Estimated monthly budget reached. New AI requests are paused until you raise it or the
+          month resets.
         </p>
       )}
       {!usage.overBudget && usage.nearBudget && (
@@ -302,7 +303,8 @@ export function AIUsageSection({ usage, onRefresh, refreshing = false }: AIUsage
         <p className="ai-usage-note">
           Usage is grouped by your local calendar day. Token counts come from the provider response;
           costs are local estimates based on your configured prices and may differ from official
-          billing. Calls with missing usage metadata are counted, but missing tokens are not estimated.
+          billing. The monthly budget is therefore an estimate, not an exact billing cap. Calls with
+          missing usage metadata are counted, but missing tokens are not estimated.
         </p>
       </details>
     </section>
