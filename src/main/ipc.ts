@@ -17,6 +17,8 @@ import type {
   Preferences,
   ShortcutInput,
   ShortcutPatch,
+  ReminderRuleInput,
+  ReminderState,
   TaskInput,
   TaskPatch,
   TaskPatchFields,
@@ -26,6 +28,7 @@ import type {
 import * as tasks from './db/tasks'
 import * as courses from './db/courses'
 import * as shortcutsDb from './db/shortcuts'
+import * as reminders from './db/reminders'
 import { getPreferences, getTerm, getWindowBounds, setPreferences, setTerm } from './db/preferences'
 import { clearProfile, getProfile, updateProfile } from './db/profile'
 import {
@@ -43,6 +46,8 @@ import {
 } from './window'
 import { isWindowPresentation } from '../shared/windowLayout'
 import { refreshTrayMenu } from './tray'
+import { getNotificationSupport, requestReminderReconcile, sendTestNotification } from './reminders'
+import { normalizeReminderRule } from './reminders/schedule'
 import {
   addFeed,
   assignFeed,
@@ -77,6 +82,44 @@ import type { AIConfigPatch } from '../shared/types'
 const rendererFileUrl = pathToFileURL(
   path.join(__dirname, '../renderer/index.html')
 ).toString()
+
+const REMINDER_INPUT_KEYS = new Set(['mode', 'offsetMinutes', 'customTime', 'enabled'])
+
+function reminderState(taskId: number): ReminderState {
+  const reminder = reminders.getReminder(taskId)
+  if (!reminder) return { reminder: null, schedule: null }
+  return { reminder, schedule: reminders.getReminderSchedule(taskId) ?? null }
+}
+
+function validateReminderInput(raw: unknown): ReminderRuleInput {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Reminder input must be an object')
+  }
+  const input = raw as Record<string, unknown>
+  for (const key of Object.keys(input)) {
+    if (input[key] !== undefined && !REMINDER_INPUT_KEYS.has(key)) {
+      throw new Error(`Unsupported reminder field: ${key}`)
+    }
+  }
+  if (input.mode !== 'at_due' && input.mode !== 'before' && input.mode !== 'custom') {
+    throw new Error('Invalid reminder mode')
+  }
+  if (input.offsetMinutes !== undefined && input.offsetMinutes !== null && typeof input.offsetMinutes !== 'number') {
+    throw new Error('offsetMinutes must be a number or null')
+  }
+  if (input.customTime !== undefined && input.customTime !== null && typeof input.customTime !== 'string') {
+    throw new Error('customTime must be a string or null')
+  }
+  if (input.enabled !== undefined && typeof input.enabled !== 'boolean') {
+    throw new Error('enabled must be a boolean')
+  }
+  return normalizeReminderRule({
+    mode: input.mode,
+    offsetMinutes: input.offsetMinutes as number | null | undefined,
+    customTime: input.customTime as string | null | undefined,
+    enabled: input.enabled as boolean | undefined
+  })
+}
 
 function navigationContext(): { devServerUrl?: string; rendererFileUrl: string } {
   return { devServerUrl: process.env.ELECTRON_RENDERER_URL, rendererFileUrl }
@@ -169,6 +212,35 @@ export function registerIpc(): void {
     tasks.setTaskCompleted(assertTaskId(id), assertCompleted(completed))
   )
 
+  handle(IPC.remindersGet, (_e, id: number) => reminderState(assertTaskId(id)))
+
+  handle(IPC.remindersSet, (_e, id: number, input: unknown) => {
+    const taskId = assertTaskId(id)
+    const rule = validateReminderInput(input)
+    if (reminders.getReminder(taskId)) reminders.updateReminder(taskId, rule)
+    else reminders.createReminder(taskId, rule)
+    requestReminderReconcile('reminder-set')
+    return reminderState(taskId)
+  })
+
+  handle(IPC.remindersRemove, (_e, id: number) => {
+    const taskId = assertTaskId(id)
+    reminders.removeReminder(taskId)
+    requestReminderReconcile('reminder-remove')
+    return reminderState(taskId)
+  })
+
+  handle(IPC.remindersSnooze, (_e, id: number) => {
+    const taskId = assertTaskId(id)
+    reminders.snoozeReminder(taskId)
+    requestReminderReconcile('snooze')
+    return reminderState(taskId)
+  })
+
+  handle(IPC.notificationsGetStatus, () => getNotificationSupport())
+
+  handle(IPC.notificationsTest, () => sendTestNotification())
+
   handle(IPC.coursesList, () => courses.listCourses())
 
   handle(IPC.coursesCreate, (_e, input: CourseInput) => courses.createCourse(input))
@@ -187,9 +259,21 @@ export function registerIpc(): void {
   }))
 
   handle(IPC.prefsSet, (_e, patch: Partial<Preferences>) => {
+    const previous = getPreferences()
     const prefs = setPreferences(patch)
     if (patch.launchAtLogin !== undefined) {
       app.setLoginItemSettings({ openAtLogin: patch.launchAtLogin })
+    }
+    if (
+      patch.defaultReminderTime !== undefined &&
+      patch.defaultReminderTime !== previous.defaultReminderTime
+    ) {
+      try {
+        reminders.applyDefaultReminderTime()
+        requestReminderReconcile('default-time-change')
+      } catch (err) {
+        console.warn('[reminders] failed to reschedule default reminders', err)
+      }
     }
     refreshTrayMenu()
     return { prefs, bounds: getWindowBounds() }

@@ -205,7 +205,40 @@ const MIGRATIONS: string[] = [
   );
   INSERT OR IGNORE INTO user_profile (id, updated_at) VALUES (1, '2026-01-01T00:00:00.000Z');
   `,
-  ORPHAN_DETACH_MIGRATION
+  ORPHAN_DETACH_MIGRATION,
+  `
+  CREATE TABLE IF NOT EXISTS task_reminders (
+    task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL CHECK (mode IN ('at_due', 'before', 'custom')),
+    offset_minutes INTEGER CHECK (offset_minutes IS NULL OR offset_minutes IN (5, 15, 30, 60)),
+    custom_time TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    remind_at TEXT,
+    snoozed_until TEXT,
+    delivery_status TEXT NOT NULL DEFAULT 'idle' CHECK (delivery_status IN ('idle', 'claimed', 'attempted', 'failed')),
+    delivery_for TEXT,
+    claimed_at TEXT,
+    attempted_at TEXT,
+    updated_at TEXT NOT NULL,
+    CHECK (
+      (mode = 'at_due' AND offset_minutes IS NULL AND custom_time IS NULL) OR
+      (mode = 'before' AND offset_minutes IN (5, 15, 30, 60) AND custom_time IS NULL) OR
+      (mode = 'custom' AND offset_minutes IS NULL AND custom_time IS NOT NULL)
+    )
+  );
+  CREATE INDEX IF NOT EXISTS idx_task_reminders_due ON task_reminders(remind_at);
+  `,
+  `
+  ALTER TABLE task_reminders ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE task_reminders ADD COLUMN next_attempt_at TEXT;
+  ALTER TABLE task_reminders ADD COLUMN last_error TEXT;
+  `,
+  `
+  ALTER TABLE task_reminders ADD COLUMN missed_at TEXT;
+  `,
+  `
+  ALTER TABLE task_reminders ADD COLUMN source TEXT NOT NULL DEFAULT 'explicit';
+  `
 ]
 
 const SEED_COURSES: { name: string; code: string; color: string }[] = [

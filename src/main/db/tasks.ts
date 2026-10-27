@@ -23,6 +23,27 @@ interface TaskRow {
 const VALID_PRIORITIES = new Set<Priority>(['urgent', 'high', 'medium', 'low'])
 const VALID_CATEGORIES = new Set<Category>(['academic', 'personal'])
 
+type TaskChangeListener = (task: Task) => void
+type TaskCreatedListener = (task: Task) => void
+let taskChangeListener: TaskChangeListener | null = null
+let taskCreatedListener: TaskCreatedListener | null = null
+
+export function setTaskChangeListener(listener: TaskChangeListener | null): void {
+  taskChangeListener = listener
+}
+
+export function setTaskCreatedListener(listener: TaskCreatedListener | null): void {
+  taskCreatedListener = listener
+}
+
+function notifyTaskChange(task: Task): void {
+  taskChangeListener?.(task)
+}
+
+function notifyTaskCreated(task: Task): void {
+  taskCreatedListener?.(task)
+}
+
 function externalSourceLabel(source: string | null): string {
   return source === 'brightspace' ? 'Brightspace' : 'an imported calendar'
 }
@@ -108,7 +129,9 @@ export function createTask(input: TaskInput): Task {
       input.dueTime ?? null,
       now
     )
-  return getTask(Number(result.lastInsertRowid))!
+  const created = getTask(Number(result.lastInsertRowid))!
+  notifyTaskCreated(created)
+  return created
 }
 
 export function updateTask(id: number, patch: TaskPatch): Task {
@@ -153,7 +176,9 @@ export function updateTask(id: number, patch: TaskPatch): Task {
       id
     )
 
-  return getTask(id)!
+  const updated = getTask(id)!
+  notifyTaskChange(updated)
+  return updated
 }
 
 export function setTaskCompleted(id: number, completed: boolean): Task {
@@ -208,7 +233,9 @@ export function upsertExternal(spec: ExternalTaskSpec): Task {
         spec.externalSource,
         existing.id
       )
-    return getTask(existing.id)!
+    const updated = getTask(existing.id)!
+    notifyTaskChange(updated)
+    return updated
   }
 
   const now = new Date().toISOString()
@@ -231,7 +258,9 @@ export function upsertExternal(spec: ExternalTaskSpec): Task {
       spec.recurrenceId,
       now
     )
-  return getTask(Number(result.lastInsertRowid))!
+  const created = getTask(Number(result.lastInsertRowid))!
+  notifyTaskCreated(created)
+  return created
 }
 
 export function deleteTasksByFeed(feedId: number): number {

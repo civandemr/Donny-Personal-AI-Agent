@@ -227,3 +227,33 @@
   .donny-settings-nav-item { white-space: nowrap; }
   .donny-settings-content { padding: 20px; }
 }
+
+/* Notifications */
+.settings-status {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-3);
+  background: rgba(150, 182, 240, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(178, 202, 242, 0.1);
+}
+.settings-status.is-on { color: #dcebff; background: rgb(var(--donny-blue) / 0.16); }
+.settings-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--color-ink-2);
+  background: rgba(150, 182, 240, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(178, 202, 242, 0.08);
+}
+.settings-actions { margin-top: 12px; }
+.settings-note-line { margin-top: 8px; font-size: 11px; line-height: 17px; color: var(--color-ink-3); }
+.settings-note-line.is-error { color: #f87171; }

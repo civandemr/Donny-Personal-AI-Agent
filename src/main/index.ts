@@ -3,6 +3,7 @@ import { initDatabase } from './db'
 import { registerIpc } from './ipc'
 import { createMainWindow, getMainWindow, applyContentSecurityPolicy } from './window'
 import { createTray, destroyTray } from './tray'
+import { startReminderScheduler, stopReminderScheduler } from './reminders'
 import { startSyncScheduler, stopSyncScheduler } from './integrations/sync'
 import {
   configureApplicationPaths,
@@ -73,6 +74,7 @@ if (!gotLock) {
     registerIpc()
     createMainWindow()
     createTray()
+    startReminderScheduler()
     // External (Brightspace) synchronization is disabled by default in dev.
     if (!IS_DEV) startSyncScheduler()
 
@@ -95,6 +97,7 @@ if (!gotLock) {
   })
 
   app.on('will-quit', () => {
+    stopReminderScheduler()
     stopSyncScheduler()
     destroyTray()
   })

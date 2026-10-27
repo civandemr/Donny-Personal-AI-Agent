@@ -45,7 +45,9 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
     alwaysOnTop: false,
     launchAtLogin: false,
     accent: '#9a79f2',
-    brightspaceHomeUrl: 'https://brightspace.binghamton.edu/'
+    brightspaceHomeUrl: 'https://brightspace.binghamton.edu/',
+    remindersEnabledByDefault: true,
+    defaultReminderTime: '09:00'
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

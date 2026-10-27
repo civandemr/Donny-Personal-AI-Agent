@@ -30,6 +30,14 @@ export const IPC = {
   integrationsCleanup: 'integrations:cleanup',
   integrationsSynced: 'integrations:synced',
 
+  remindersOpenTask: 'reminders:open-task',
+  remindersGet: 'reminders:get',
+  remindersSet: 'reminders:set',
+  remindersRemove: 'reminders:remove',
+  remindersSnooze: 'reminders:snooze',
+  notificationsGetStatus: 'notifications:get-status',
+  notificationsTest: 'notifications:test',
+
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
   windowHide: 'window:hide',

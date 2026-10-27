@@ -14,10 +14,14 @@ import type {
   CourseInput,
   CoursePatch,
   FeedState,
+  NotificationSupport,
+  NotificationTestResult,
   Preferences,
   Shortcut,
   ShortcutInput,
   ShortcutPatch,
+  ReminderRuleInput,
+  ReminderState,
   Task,
   TaskInput,
   TaskPatch,
@@ -63,6 +67,17 @@ export interface DonnyAPI {
     get(): Promise<UserProfile>
     update(patch: UserProfilePatch): Promise<UserProfile>
     clear(): Promise<UserProfile>
+  }
+  reminders: {
+    get(taskId: number): Promise<ReminderState>
+    set(taskId: number, rule: ReminderRuleInput): Promise<ReminderState>
+    remove(taskId: number): Promise<ReminderState>
+    snooze(taskId: number): Promise<ReminderState>
+    onOpenTask(callback: (taskId: number) => void): () => void
+  }
+  notifications: {
+    getStatus(): Promise<NotificationSupport>
+    test(): Promise<NotificationTestResult>
   }
   integrations: {
     listFeeds(): Promise<FeedState[]>

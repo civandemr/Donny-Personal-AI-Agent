@@ -17,13 +17,26 @@ export function setRawPref(key: string, value: string): void {
 }
 
 export const DEFAULT_BRIGHTSPACE_HOME = 'https://brightspace.binghamton.edu/'
+export const DEFAULT_REMINDER_TIME = '09:00'
+
+function isValidTime(value: string): boolean {
+  if (!/^\d{2}:\d{2}$/.test(value)) return false
+  const [hour, minute] = value.split(':').map(Number)
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
+}
 
 export function getPreferences(): Preferences {
+  const storedReminderTime = getRawPref('defaultReminderTime')
   return {
     alwaysOnTop: getRawPref('alwaysOnTop') === 'true',
     launchAtLogin: getRawPref('launchAtLogin') === 'true',
     accent: getRawPref('accent') ?? '#9a79f2',
-    brightspaceHomeUrl: getRawPref('brightspaceHomeUrl') ?? DEFAULT_BRIGHTSPACE_HOME
+    brightspaceHomeUrl: getRawPref('brightspaceHomeUrl') ?? DEFAULT_BRIGHTSPACE_HOME,
+    remindersEnabledByDefault: getRawPref('remindersEnabledByDefault') !== 'false',
+    defaultReminderTime:
+      storedReminderTime && isValidTime(storedReminderTime)
+        ? storedReminderTime
+        : DEFAULT_REMINDER_TIME
   }
 }
 
@@ -32,6 +45,16 @@ export function setPreferences(patch: Partial<Preferences>): Preferences {
   if (patch.launchAtLogin !== undefined) setRawPref('launchAtLogin', String(patch.launchAtLogin))
   if (patch.accent !== undefined) setRawPref('accent', patch.accent)
   if (patch.brightspaceHomeUrl !== undefined) setRawPref('brightspaceHomeUrl', patch.brightspaceHomeUrl)
+  if (patch.remindersEnabledByDefault !== undefined) {
+    if (typeof patch.remindersEnabledByDefault !== 'boolean') {
+      throw new Error('remindersEnabledByDefault must be a boolean')
+    }
+    setRawPref('remindersEnabledByDefault', String(patch.remindersEnabledByDefault))
+  }
+  if (patch.defaultReminderTime !== undefined) {
+    if (!isValidTime(patch.defaultReminderTime)) throw new Error('defaultReminderTime must be HH:MM')
+    setRawPref('defaultReminderTime', patch.defaultReminderTime)
+  }
   return getPreferences()
 }
 

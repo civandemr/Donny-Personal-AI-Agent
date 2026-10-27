@@ -4,7 +4,9 @@ import { ProfilePanel } from '../components/ProfilePanel'
 import { IntegrationsPanel } from '../components/IntegrationsPanel'
 import { AISettingsPanel } from '../components/AISettingsPanel'
 import { QuickAccessSection } from '../components/QuickAccess'
+import { Button } from '../components/ui'
 import { APP_DISPLAY_NAME, IS_DEV } from '../lib/runtime'
+import type { NotificationSupport, NotificationTestResult } from '@shared/types'
 import {
   CalendarIcon,
   ChatIcon,
@@ -17,11 +19,12 @@ import '../styles/settings.css'
 
 const ACCENT_PRESETS = ['#9a79f2', '#7c8cf8', '#5b8def', '#6bd3c6', '#f0a86a', '#f87171']
 
-type CategoryId = 'general' | 'appearance' | 'personalization' | 'integrations' | 'ai' | 'about'
+type CategoryId = 'general' | 'appearance' | 'notifications' | 'personalization' | 'integrations' | 'ai' | 'about'
 
 const CATEGORIES: { id: CategoryId; label: string; Icon: ComponentType<{ width?: number; height?: number }> }[] = [
   { id: 'general', label: 'General', Icon: GearIcon },
   { id: 'appearance', label: 'Appearance', Icon: SparkleIcon },
+  { id: 'notifications', label: 'Notifications', Icon: InboxIcon },
   { id: 'personalization', label: 'Personalization', Icon: InboxIcon },
   { id: 'integrations', label: 'Integrations', Icon: CalendarIcon },
   { id: 'ai', label: 'AI & Models', Icon: ChatIcon },
@@ -66,6 +69,124 @@ function GeneralSettings() {
       <Row label="Launch at login" hint="Start Donny automatically when you log in">
         <Switch checked={prefs.launchAtLogin} onChange={(v) => void setPrefs({ launchAtLogin: v })} label="Launch at login" />
       </Row>
+    </div>
+  )
+}
+
+
+function NotificationsSettings() {
+  const { prefs, setPrefs } = useStore()
+  const [status, setStatus] = useState<NotificationSupport | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<NotificationTestResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [defaultTime, setDefaultTime] = useState(prefs.defaultReminderTime)
+
+  useEffect(() => {
+    setDefaultTime(prefs.defaultReminderTime)
+  }, [prefs.defaultReminderTime])
+
+  useEffect(() => {
+    void window.donny.notifications
+      .getStatus()
+      .then(setStatus)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not read notification support'))
+  }, [])
+
+  const test = async (): Promise<void> => {
+    setTesting(true)
+    setTestResult(null)
+    setError(null)
+    try {
+      setTestResult(await window.donny.notifications.test())
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not request a test notification')
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <div className="settings-group">
+      <h3 className="settings-group-title">Delivery</h3>
+      <Row
+        label="Native notifications"
+        hint="Donny shows reminders through macOS notifications while it is running."
+      >
+        <span className={`settings-status ${status?.supported ? 'is-on' : ''}`}>
+          {status ? (status.supported ? 'Supported' : 'Not supported') : 'Checking…'}
+        </span>
+      </Row>
+      {status?.supported && (
+        <Row
+          label="Snooze action"
+          hint="When unavailable, use the in-app Snooze control in a task's editor."
+        >
+          <span className={`settings-status ${status.actionsSupported ? 'is-on' : ''}`}>
+            {status.actionsSupported ? 'Available' : 'Unavailable'}
+          </span>
+        </Row>
+      )}
+      <Row
+        label="Automatically remind me about new tasks"
+        hint="New tasks get a reminder unless you turn it off in the task editor. Existing tasks are unchanged."
+      >
+        <Switch
+          checked={prefs.remindersEnabledByDefault}
+          onChange={(value) => void setPrefs({ remindersEnabledByDefault: value })}
+          label="Automatically remind me about new tasks"
+        />
+      </Row>
+      <Row
+        label="Default time for date-only tasks"
+        hint="Used when a new task has a date but no due time."
+      >
+        <input
+          type="time"
+          aria-label="Default time for date-only tasks"
+          value={defaultTime}
+          style={{ width: 112 }}
+          onChange={(event) => {
+            const value = event.target.value
+            setDefaultTime(value)
+            if (value) {
+              void setPrefs({ defaultReminderTime: value }).catch((err) => {
+                setDefaultTime(prefs.defaultReminderTime)
+                setError(err instanceof Error ? err.message : 'Could not save the default reminder time')
+              })
+            }
+          }}
+        />
+      </Row>
+
+      <div className="settings-note">
+        <p>
+          macOS controls notification permission. If banners do not appear, open System Settings →
+          Notifications and allow {APP_DISPLAY_NAME}. Donny cannot confirm macOS permission status.
+        </p>
+        <p>
+          Hiding Donny or closing its window keeps reminders running in the menu bar. Quitting
+          Donny stops reminders until you open it again.
+        </p>
+      </div>
+
+      {status?.supported && (
+        <div className="settings-actions">
+          <Button variant="subtle" size="sm" disabled={testing} onClick={() => void test()}>
+            {testing ? 'Requesting…' : 'Test notification'}
+          </Button>
+        </div>
+      )}
+      {testResult && (
+        <p className="settings-note-line">
+          {testResult.failed
+            ? `Test notification failed: ${testResult.failed}`
+            : testResult.attempted
+              ? 'Test notification requested. Check Notification Center. This does not confirm that macOS displayed it or that you received it.'
+              : 'Test notification was not requested because native notifications are unsupported.'}
+        </p>
+      )}
+      {error && <p className="settings-note-line is-error">{error}</p>}
     </div>
   )
 }
@@ -116,6 +237,8 @@ function CategoryPage({ id, version }: { id: CategoryId; version: string }) {
       return <GeneralSettings />
     case 'appearance':
       return <AppearanceSettings />
+    case 'notifications':
+      return <NotificationsSettings />
     case 'personalization':
       return <ProfilePanel />
     case 'integrations':

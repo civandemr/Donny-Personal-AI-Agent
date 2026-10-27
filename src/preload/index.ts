@@ -26,6 +26,21 @@ const api: DonnyAPI = {
     update: (patch) => ipcRenderer.invoke(IPC.profileUpdate, patch),
     clear: () => ipcRenderer.invoke(IPC.profileClear)
   },
+  reminders: {
+    get: (taskId) => ipcRenderer.invoke(IPC.remindersGet, taskId),
+    set: (taskId, rule) => ipcRenderer.invoke(IPC.remindersSet, taskId, rule),
+    remove: (taskId) => ipcRenderer.invoke(IPC.remindersRemove, taskId),
+    snooze: (taskId) => ipcRenderer.invoke(IPC.remindersSnooze, taskId),
+    onOpenTask: (callback) => {
+      const listener = (_e: Electron.IpcRendererEvent, taskId: number): void => callback(taskId)
+      ipcRenderer.on(IPC.remindersOpenTask, listener)
+      return () => ipcRenderer.removeListener(IPC.remindersOpenTask, listener)
+    }
+  },
+  notifications: {
+    getStatus: () => ipcRenderer.invoke(IPC.notificationsGetStatus),
+    test: () => ipcRenderer.invoke(IPC.notificationsTest)
+  },
   integrations: {
     listFeeds: () => ipcRenderer.invoke(IPC.feedsList),
     addFeed: (courseId, url) => ipcRenderer.invoke(IPC.feedsAdd, courseId, url),

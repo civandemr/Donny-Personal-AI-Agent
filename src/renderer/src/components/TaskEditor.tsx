@@ -1,12 +1,19 @@
 import { SPACE_COPY } from '@shared/spaces'
-import { useState } from 'react'
-import type { Category, Priority, Task } from '@shared/types'
+import { useEffect, useState } from 'react'
+import type { Category, Priority, ReminderState, Task } from '@shared/types'
 import { useStore } from '../store'
 import { PRIORITY_LABELS } from '../lib/tasks'
 import { resolveBrightspaceTarget, BRIGHTSPACE_LABELS } from '../lib/brightspace'
 import { Modal } from './Modal'
 import { Button } from './ui'
 import { PRIORITY_COLORS } from './TaskRow'
+import {
+  reminderChoiceFrom,
+  reminderExplanation,
+  reminderIsDue,
+  reminderRuleFrom,
+  type ReminderChoice
+} from '../lib/reminders'
 
 interface TaskEditorProps {
   task?: Task
@@ -25,6 +32,16 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
     task?.dueDate ?? initialDueDate ?? null
   )
   const [dueTime, setDueTime] = useState<string | null>(task?.dueTime ?? null)
+  const [reminderMode, setReminderMode] = useState<ReminderChoice>(
+    task ? 'off' : prefs.remindersEnabledByDefault ? 'custom' : 'off'
+  )
+  const [customReminderTime, setCustomReminderTime] = useState(prefs.defaultReminderTime)
+  const [reminderState, setReminderState] = useState<ReminderState | null>(null)
+  const [reminderLoaded, setReminderLoaded] = useState(!task)
+  const [reminderLoadFailed, setReminderLoadFailed] = useState(false)
+  const [reminderDirty, setReminderDirty] = useState(false)
+  const [snoozing, setSnoozing] = useState(false)
+  const [snoozeMessage, setSnoozeMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -35,14 +52,82 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
     prefs.brightspaceHomeUrl
   )
 
+  useEffect(() => {
+    if (task || reminderDirty) return
+    if (!prefs.remindersEnabledByDefault) {
+      setReminderMode('off')
+      return
+    }
+    setReminderMode(dueTime ? 'at_due' : 'custom')
+    setCustomReminderTime(prefs.defaultReminderTime)
+  }, [task, reminderDirty, prefs.remindersEnabledByDefault, prefs.defaultReminderTime, dueTime])
+
+  useEffect(() => {
+    if (!task) {
+      setReminderLoaded(true)
+      return
+    }
+    let cancelled = false
+    setReminderLoaded(false)
+    setReminderLoadFailed(false)
+    void window.donny.reminders
+      .get(task.id)
+      .then((state) => {
+        if (cancelled) return
+        setReminderState(state)
+        setReminderMode(reminderChoiceFrom(state.reminder))
+        if (state.reminder?.customTime) setCustomReminderTime(state.reminder.customTime)
+        setReminderDirty(false)
+        setReminderLoaded(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setReminderLoadFailed(true)
+        setReminderLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [task])
+
+  const reminderControlsDisabled = !!task && (!reminderLoaded || reminderLoadFailed)
+  const reminderHint = reminderExplanation(
+    reminderMode,
+    dueDate,
+    dueTime,
+    customReminderTime
+  )
+  const canSnooze = !!task && !task.completed && reminderIsDue(reminderState?.reminder)
+
+  const snooze = async (): Promise<void> => {
+    if (!task || snoozing) return
+    setSnoozing(true)
+    setSnoozeMessage(null)
+    try {
+      const state = await window.donny.reminders.snooze(task.id)
+      setReminderState(state)
+      setSnoozeMessage('Reminder snoozed for 15 minutes.')
+    } catch (err) {
+      setSnoozeMessage(err instanceof Error ? err.message : 'Could not snooze reminder')
+    } finally {
+      setSnoozing(false)
+    }
+  }
+
   const save = async (): Promise<void> => {
     if (!title.trim()) {
       setError('Title is required')
       return
     }
+    if (reminderMode === 'custom' && !customReminderTime) {
+      setError('Choose a reminder time')
+      return
+    }
     setSaving(true)
     setError(null)
+    let createdTask: Task | null = null
     try {
+      let targetId: number
       if (task) {
         await updateTask(task.id, {
           title,
@@ -53,8 +138,9 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
           dueDate: dueDate || null,
           dueTime: dueDate ? dueTime : null
         })
+        targetId = task.id
       } else {
-        await addTask({
+        createdTask = await addTask({
           title,
           notes,
           priority,
@@ -63,9 +149,25 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
           dueDate: dueDate || null,
           dueTime: dueDate ? dueTime : null
         })
+        targetId = createdTask.id
+      }
+
+      const shouldPersistReminder =
+        reminderLoaded && !reminderLoadFailed && reminderDirty
+      if (shouldPersistReminder) {
+        const rule = reminderRuleFrom(reminderMode, customReminderTime)
+        if (!rule) await window.donny.reminders.remove(targetId)
+        else await window.donny.reminders.set(targetId, rule)
       }
       onClose()
     } catch (err) {
+      if (createdTask) {
+        try {
+          await deleteTask(createdTask.id)
+        } catch {
+          /* keep the task if cleanup fails */
+        }
+      }
       setError(err instanceof Error ? err.message : 'Failed to save task')
       setSaving(false)
     }
@@ -182,6 +284,67 @@ export function TaskEditor({ task, initialDueDate, onClose }: TaskEditorProps) {
               )}
             </div>
           </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-ink-3">Reminder</span>
+            {canSnooze && (
+              <button
+                type="button"
+                onClick={() => void snooze()}
+                disabled={snoozing}
+                className="rounded-md px-2 py-1 text-[10px] font-medium text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink disabled:opacity-40"
+              >
+                {snoozing ? 'Snoozing…' : 'Snooze 15 min'}
+              </button>
+            )}
+          </div>
+          <select
+            aria-label="Reminder"
+            value={reminderMode}
+            disabled={reminderControlsDisabled}
+            onChange={(e) => {
+              setReminderMode(e.target.value as ReminderChoice)
+              setReminderDirty(true)
+              setSnoozeMessage(null)
+            }}
+            className="h-[34px] w-full rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink outline-none disabled:opacity-40"
+          >
+            <option value="off">Off</option>
+            <option value="at_due">At task time</option>
+            <option value="5">5 minutes before</option>
+            <option value="15">15 minutes before</option>
+            <option value="30">30 minutes before</option>
+            <option value="60">60 minutes before</option>
+            <option value="custom">Custom reminder time</option>
+          </select>
+
+          {reminderMode === 'custom' && (
+            <input
+              type="time"
+              aria-label="Custom reminder time"
+              value={customReminderTime}
+              disabled={reminderControlsDisabled}
+              onChange={(e) => {
+                setCustomReminderTime(e.target.value)
+                setReminderDirty(true)
+              }}
+              className="h-[34px] w-full rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink outline-none disabled:opacity-40"
+            />
+          )}
+
+          {reminderHint && (
+            <p className="text-[10px] leading-4 text-[#fbbf24]">{reminderHint}</p>
+          )}
+          {reminderLoadFailed && (
+            <p className="text-[10px] leading-4 text-ink-3">
+              Could not load reminder settings. The existing reminder will be left unchanged.
+            </p>
+          )}
+          {snoozeMessage && (
+            <p className="text-[10px] leading-4 text-ink-3">{snoozeMessage}</p>
+          )}
         </div>
 
         <div className="space-y-1.5">

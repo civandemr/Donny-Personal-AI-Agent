@@ -29,6 +29,65 @@ export interface Task {
   completedAt: string | null
 }
 
+export type ReminderMode = 'at_due' | 'before' | 'custom'
+export type ReminderOffset = 5 | 15 | 30 | 60
+export type ReminderDeliveryStatus = 'idle' | 'claimed' | 'attempted' | 'failed'
+export type ReminderSource = 'default' | 'explicit'
+export type ReminderScheduleReason =
+  | 'scheduled'
+  | 'disabled'
+  | 'completed'
+  | 'missing_due_date'
+  | 'invalid_due_date'
+  | 'missing_due_time'
+  | 'invalid_due_time'
+  | 'invalid_custom_time'
+
+export interface ReminderRuleInput {
+  mode: ReminderMode
+  offsetMinutes?: number | null
+  customTime?: string | null
+  enabled?: boolean
+}
+
+export interface TaskReminder {
+  taskId: number
+  source: ReminderSource
+  mode: ReminderMode
+  offsetMinutes: ReminderOffset | null
+  customTime: string | null
+  enabled: boolean
+  remindAt: string | null
+  snoozedUntil: string | null
+  effectiveAt: string | null
+  deliveryStatus: ReminderDeliveryStatus
+  deliveryFor: string | null
+  attemptCount: number
+  nextAttemptAt: string | null
+  lastError: string | null
+  missedAt: string | null
+  claimedAt: string | null
+  attemptedAt: string | null
+  updatedAt: string
+}
+
+export interface ReminderState {
+  reminder: TaskReminder | null
+  schedule: { remindAt: string | null; reason: ReminderScheduleReason } | null
+}
+
+export interface NotificationSupport {
+  supported: boolean
+  actionsSupported: boolean
+  platform: string
+}
+
+export interface NotificationTestResult {
+  supported: boolean
+  attempted: boolean
+  failed?: string
+}
+
 export interface WindowBounds {
   x: number
   y: number
@@ -41,6 +100,8 @@ export interface Preferences {
   launchAtLogin: boolean
   accent: string
   brightspaceHomeUrl: string
+  remindersEnabledByDefault: boolean
+  defaultReminderTime: string
 }
 
 export interface TaskInput {

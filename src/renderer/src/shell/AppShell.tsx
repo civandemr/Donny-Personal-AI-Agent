@@ -22,7 +22,7 @@ interface EditorState {
 }
 
 export function AppShell() {
-  const { loading, error, refresh, prefs, deleteTask, deleteCourse } = useStore()
+  const { loading, error, refresh, prefs, tasks, deleteTask, deleteCourse } = useStore()
   const { coreState, newChat } = useConversation()
   const { state, resolution, actions } = useWindowShell()
   const { collapsed } = state
@@ -57,6 +57,25 @@ export function AppShell() {
   const openEditTask = useCallback((task: Task) => {
     setTaskEditor({ task })
   }, [])
+
+  useEffect(() => {
+    return window.donny.reminders.onOpenTask((taskId) => {
+      const open = (task: Task | undefined): void => {
+        if (!task) return
+        setWorkspacePage('tasks')
+        openEditTask(task)
+      }
+      const current = tasks.find((task) => task.id === taskId)
+      if (current) {
+        open(current)
+        return
+      }
+      void window.donny.tasks
+        .list()
+        .then((list) => open(list.find((task) => task.id === taskId)))
+        .catch(() => {})
+    })
+  }, [openEditTask, tasks])
 
   const handleDeleteTask = useCallback((task: Task) => {
     setPendingDeleteTask(task)
