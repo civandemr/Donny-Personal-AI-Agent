@@ -14,7 +14,7 @@ import { getDb } from '../db'
 import * as tasks from '../db/tasks'
 import { createCourse, validateSpace, assertUniqueSpaceName, getCourse } from '../db/courses'
 import { hasActionIntent, hasExplicitDuplicateIntent } from './intent'
-import { consumeProposalPermit, type ProposalPermit } from './proposalPermit'
+import { consumeProposalPermit, issueProposalPermit, type ProposalPermit } from './proposalPermit'
 
 /**
  * AI Actions approval system.
@@ -555,6 +555,45 @@ export function createProposal(input: CreateProposalInput): ApprovalProposal {
     )
 
   return mapRow(getRow(id)!)
+}
+
+/** Replace a CREATE card atomically. No task writes; the retired ID can never execute. */
+export function revisePendingCreateProposal(
+  conversationId: number, id: string, patch: TaskPatchFields, authorization: ProposalPermit
+): { proposal: ApprovalProposal; supersededProposal?: ApprovalProposal } {
+  consumeProposalPermit(authorization, { conversationId, actionType: 'create_task', taskId: null,
+    fields: patch, explicitDuplicate: false, supersedesProposalId: id })
+  // Validate the patch as well as the complete merged creation below.
+  const changes = validateFields('update_task', patch)
+  const db = getDb()
+  db.exec('BEGIN IMMEDIATE;')
+  try {
+    const row = getRow(id)
+    if (!row || row.conversation_id !== conversationId || row.action_type !== 'create_task' ||
+        row.status !== 'pending' || !isValidTimestamp(row.expires_at) || Date.parse(row.expires_at) <= Date.now()) {
+      throw new ProposalConflictError('This Create Task card is no longer pending. Please restate your request.')
+    }
+    const fields = validateFields('create_task', { ...JSON.parse(row.fields), ...changes })
+    assertEffectiveSchedule(fields, null)
+    if (canonicalFields(fields) === canonicalFields(JSON.parse(row.fields))) {
+      db.exec('COMMIT;')
+      return { proposal: mapRow(row) }
+    }
+    db.prepare("UPDATE approvals SET status = 'rejected', resolved_at = ? WHERE id = ? AND status = 'pending'")
+      .run(new Date().toISOString(), id)
+    const scope = { conversationId, actionType: 'create_task' as const, taskId: null, fields,
+      explicitDuplicate: row.explicit_duplicate === 1 }
+    const replacement = createProposal({ ...scope, authorization: issueProposalPermit(scope, authorization.sourceMessageId) })
+    db.prepare('UPDATE approvals SET error = ? WHERE id = ?')
+      .run(`Superseded by revised Approval Card ${replacement.id}.`, id)
+    // Revision does not extend the original approval window.
+    db.prepare('UPDATE approvals SET expires_at = ? WHERE id = ?').run(row.expires_at, replacement.id)
+    db.exec('COMMIT;')
+    return { proposal: mapRow(getRow(replacement.id)!), supersededProposal: mapRow(getRow(id)!) }
+  } catch (error) {
+    db.exec('ROLLBACK;')
+    throw error
+  }
 }
 
 export function editProposal(id: string, patch: unknown): ApprovalProposal {

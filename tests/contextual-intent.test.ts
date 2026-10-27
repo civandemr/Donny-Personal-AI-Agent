@@ -241,6 +241,120 @@ test('create clarification can receive a correction without losing its recorded 
   assert.equal(tasks.listTasks().some(t => t.title === title), false)
 })
 
+test('reported LeetCode transcript retains CREATE across correction, restatement and calendar reference', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-23T16:00:00Z') })
+  const c = newConversation()
+  const before = tasks.listTasks()
+  const initial = await turn(c, 'Donny add leetCode for friday evening', {
+    kind: 'clarify', language: 'en', actionType: 'create_task',
+    fields: { title: 'LeetCode', category: 'personal', dueDate: '2026-10-23', dueTime: '19:00' }
+  })
+  assert.match(initial.reply, /Confirming only prepares an Approval Card/)
+  assert.equal(loadDialogue(c).clarification!.actionType, 'create_task')
+  // Replay the erroneous model route from the reported failure, not an idealized create route.
+  const corrected = await turn(c, '5 pm would be better donny', update({ dueTime: '17:00' }))
+  assert.equal(corrected.proposals.length, 1, corrected.reply)
+  const p = corrected.proposals[0]
+  assert.equal(p.actionType, 'create_task'); assert.equal(p.taskId, null)
+  assert.deepEqual(p.fields, { title: 'LeetCode', category: 'personal', dueDate: '2026-10-23', dueTime: '17:00' })
+  const payload = JSON.parse(corrected.calls[0].messages[1].content!)
+  assert.equal(payload.context.clarification.actionType, 'create_task')
+  assert.deepEqual(payload.previousUserMessages, ['Donny add leetCode for friday evening'])
+  assert.ok(!JSON.stringify(payload).includes(initial.reply), 'assistant text stays outside interpretation')
+  const restated = await turn(c, 'leetCode 5pm friday', {
+    ...update(), target: { kind: 'name', value: 'leetCode' }, fields: { dueDate: '2026-10-23', dueTime: '17:00' }
+  })
+  assert.equal(restated.proposals[0]?.id, p.id, restated.reply)
+  const calendar = await turn(c, 'add it to calendar please', { ...update(), fields: {} })
+  assert.equal(calendar.proposals[0]?.id, p.id, calendar.reply)
+  assert.deepEqual(tasks.listTasks(), before, 'no chat message executes a task write')
+  assert.equal(listProposals(c).length, 1)
+  assert.equal(approveProposal(p.id).ok, true)
+  assert.equal(approveProposal(p.id).ok, false)
+})
+
+test('complete create restatement recovers after a failed existing-task clarification', async () => {
+  const c = newConversation(), title = `Restated ${randomUUID()}`
+  const failed = await turn(c, '5 pm would be better donny', update({ dueTime: '17:00' }))
+  assert.equal(failed.proposals.length, 0)
+  assert.match(failed.reply, /couldn’t find.*existing task/)
+  const r = await turn(c, `add ${title} Friday 5pm`, {
+    kind: 'action', language: 'en', actionType: 'create_task', fields: { title, dueDate: '2026-10-23', dueTime: '17:00' }
+  })
+  assert.equal(r.proposals[0]?.actionType, 'create_task', r.reply)
+  assert.equal(r.proposals[0].taskId, null)
+  rejectProposal(r.proposals[0].id)
+})
+
+test('named create restatement merges draft fields regardless of title capitalization', async () => {
+  const c = newConversation(), title = `Capitalized Draft ${randomUUID()}`
+  await turn(c, `Add ${title} Friday evening`, {
+    kind: 'clarify', language: 'en', actionType: 'create_task',
+    fields: { title, category: 'personal', dueDate: '2026-10-23', dueTime: '19:00' }
+  })
+  const r = await turn(c, `${title.toLowerCase()} 5pm friday`, {
+    ...update(), target: { kind: 'name', value: title.toLowerCase() },
+    fields: { title: title.toLowerCase(), dueTime: '17:00' }
+  })
+  assert.equal(r.proposals[0]?.actionType, 'create_task', r.reply)
+  assert.equal(r.proposals[0].fields.category, 'personal')
+  assert.equal(r.proposals[0].fields.dueDate, '2026-10-23')
+  rejectProposal(r.proposals[0].id)
+})
+
+test('a rejected pending create card cannot become follow-up creation context', async () => {
+  const c = newConversation(), title = `Rejected draft ${randomUUID()}`
+  const r = await turn(c, `Add ${title} Friday 5pm`, {
+    kind: 'action', language: 'en', actionType: 'create_task',
+    fields: { title, dueDate: '2026-10-23', dueTime: '17:00' }
+  })
+  rejectProposal(r.proposals[0].id)
+  const followup = await turn(c, 'add it to calendar please', { ...update(), fields: {} })
+  assert.equal(followup.proposals.length, 0)
+  assert.equal(tasks.listTasks().some(t => t.title === title), false)
+})
+
+test('pending create and same-named existing task require a useful clarification', async () => {
+  const c = newConversation(), title = `Ambiguous draft ${randomUUID()}`
+  const task = tasks.createTask({ title, dueDate: '2030-05-05' })
+  await turn(c, `Add ${title} Friday evening`, {
+    kind: 'clarify', language: 'en', actionType: 'create_task', fields: { title, dueDate: '2026-10-23', dueTime: '19:00' }
+  })
+  const r = await turn(c, `${title} 5pm friday`, {
+    ...update(), target: { kind: 'name', value: title }, fields: { dueTime: '17:00' }
+  })
+  assert.equal(r.proposals.length, 0); assert.match(r.reply, /new task draft or an existing task/)
+  assert.equal(loadDialogue(c).clarification!.actionType, 'create_task')
+  const explicit = await turn(c, `Update #${task.id} to 5pm`, {
+    ...update(), target: { kind: 'id', value: task.id, evidence: `#${task.id}` }, fields: { dueTime: '17:00' }
+  })
+  pending(explicit, task.id, '17:00')
+})
+
+test('calendar pronoun with multiple existing candidates cannot choose or create a task', async () => {
+  const c = newConversation(), title = `Calendar options ${randomUUID()}`
+  tasks.createTask({ title, dueDate: '2030-05-05' }); tasks.createTask({ title, dueDate: '2030-05-05' })
+  await turn(c, `Read ${title}`, { kind: 'reference', language: 'en', target: { kind: 'name', value: title } })
+  const r = await turn(c, 'add it to calendar please', { ...update(), fields: {} })
+  assert.equal(r.proposals.length, 0); assert.match(r.reply, /Which task/)
+  assert.equal(loadDialogue(c).clarification!.taskIds.length, 2)
+})
+
+test('create corrections stay isolated and cannot revive expired or cancelled drafts', async () => {
+  for (const mode of ['isolated', 'expired', 'cancelled']) {
+    const c = newConversation(), title = `Draft ${randomUUID()}`
+    await turn(c, `Add ${title} Friday evening`, {
+      kind: 'clarify', language: 'en', actionType: 'create_task', fields: { title, dueDate: '2026-10-23', dueTime: '19:00' }
+    })
+    if (mode === 'expired') getDb().prepare('UPDATE assistant_action_context SET updated_at = ? WHERE conversation_id = ?')
+      .run(new Date(Date.now() - CONTEXT_TTL_MS - 1).toISOString(), c)
+    if (mode === 'cancelled') await turn(c, 'never mind')
+    const r = await turn(mode === 'isolated' ? newConversation() : c, '5 pm would be better donny', update({ dueTime: '17:00' }))
+    assert.equal(r.proposals.length, 0, mode)
+    assert.equal(tasks.listTasks().some(t => t.title === title), false)
+  }
+})
+
 test('topic change and conversation clear invalidate confirmation', async () => {
   const c = newConversation(), task = newTask()
   await clarification(c, task)

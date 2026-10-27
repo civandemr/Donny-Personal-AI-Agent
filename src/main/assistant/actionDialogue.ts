@@ -5,6 +5,8 @@ import { getTask, listTasks } from '../db/tasks'
 import { createProposal, getProposal, rejectProposal, validateFields } from './approvals'
 import { issueProposalPermit } from './proposalPermit'
 import { hasExplicitDuplicateIntent } from './intent'
+import { getEffectiveTimezone } from '../db/profile'
+import { resolvePendingCreateRevision } from './pendingCreate'
 
 export const CONTEXT_TTL_MS = 30 * 60 * 1000
 export type Target = { kind: 'context' } | { kind: 'name'; value: string } |
@@ -149,6 +151,12 @@ export function saveDialogue(conversationId: number, state: DialogueState): void
 /** Cancellation consumes only this conversation's unresolved clarification. */
 export function invalidateClarification(conversationId: number): void {
   const state = loadDialogue(conversationId)
+  // A cancelled pending creation must not later be rediscovered as an editable draft.
+  const pending = state.proposalId ? getProposal(state.proposalId) : undefined
+  if (pending?.conversationId === conversationId && pending.actionType === 'create_task' && pending.status === 'pending') {
+    rejectProposal(pending.id)
+    delete state.proposalId
+  }
   delete state.clarification
   delete state.spaceQueue
   // Do not insert state for a deleted conversation or extend its TTL.
@@ -191,6 +199,7 @@ export interface DialogueOutcome {
   state: DialogueState
   reply?: string
   proposal?: ApprovalProposal
+  supersededProposal?: ApprovalProposal
 }
 function requestTarget(taskIds: number[], tr: boolean): string {
   const list = taskIds.map((id, i) => `${i + 1}. #${id}: ${getTask(id)?.title}`).join('\n')
@@ -225,6 +234,30 @@ export function applyInterpretation(
   // Non-action routes cannot issue a permit, even if called outside chatFlow.
   if (plan.kind === 'none' || plan.kind === 'information' || plan.kind === 'approval_status' || plan.kind === 'unsupported_recurring') {
     return { state: { taskIds: state.taskIds } }
+  }
+  const revision = resolvePendingCreateRevision(conversationId, messageId, text, state, plan.language, getEffectiveTimezone())
+  if (revision) return revision
+  // A correction to a recorded creation cannot turn that draft into a stored
+  // task. Explicit IDs, unrelated names and completion intents never inherit it.
+  const draft = state.clarification
+  if (draft?.actionType === 'create_task' && draft.messageId === previousAssistantId &&
+      (draft.expiresAt === undefined || unexpired(draft.expiresAt)) &&
+      plan.actionType === 'update_task' && plan.fields?.completed === undefined) {
+    const target = plan.target
+    const matchingName = target?.kind === 'name' && typeof draft.fields.title === 'string' &&
+      normalize(target.value) === normalize(draft.fields.title) && contains(text, target.value)
+    if (matchingName || target?.kind === 'context') {
+      const existing = matchingName ? resolveTarget(target!, text, state) : []
+      if (existing.length || (target?.kind === 'context' && state.taskIds.length)) {
+        return { state, reply: tr
+          ? 'Yeni görev taslağını mı, mevcut bir görevi mi kastediyorsun? Yeni görev de veya mevcut görevin #ID bilgisini belirt.'
+          : 'Do you mean the new task draft or an existing task? Say “the new task” or give the existing task’s #ID.\n' +
+            (existing.length ? existing : state.taskIds).map(id => `#${id}: ${getTask(id)?.title}`).join('\n') }
+      }
+      if (plan.fields?.title === undefined || normalize(plan.fields.title) === normalize(String(draft.fields.title))) {
+        plan = { ...plan, actionType: 'create_task', target: undefined }
+      }
+    }
   }
   if (plan.actionType === 'create_space') {
     if (!plan.fields?.name) return { state: { taskIds: state.taskIds }, reply: tr ? 'Alan için hangi adı kullanmalıyım?' : 'What name should I use for the Space?' }
@@ -267,7 +300,8 @@ export function applyInterpretation(
   const prior = state.clarification
   const sameTarget = prior && prior.messageId === previousAssistantId && prior.actionType === actionType &&
     (actionType === 'create_task'
-      ? prior.taskIds.length === 0 && (plan.fields?.title === undefined || plan.fields.title === prior.fields.title)
+      ? prior.taskIds.length === 0 && (plan.fields?.title === undefined ||
+        normalize(plan.fields.title) === normalize(String(prior.fields.title)))
       : (taskIds.length === 1 && prior.taskIds.includes(taskIds[0])) ||
         (plan.target?.kind === 'context' && JSON.stringify(taskIds) === JSON.stringify(prior.taskIds)))
   if (sameTarget && taskIds.some(id => JSON.stringify(prior.snapshots.find(t => t.id === id)) !== JSON.stringify(getTask(id)))) {
@@ -279,7 +313,10 @@ export function applyInterpretation(
   if (plan.duplicateEvidence && !duplicateRequested) throw new Error('Explicit duplicate intent must be present in your message')
   const explicitDuplicate = duplicateRequested || !!(sameTarget && prior.explicitDuplicate)
   if (actionType !== 'create_task' && taskIds.length !== 1) {
-    return { state: { taskIds, clarification: { actionType, fields: rawFields, taskIds, snapshots: taskIds.map(id => getTask(id)!), explicitDuplicate, messageId: 0 } }, reply: requestTarget(taskIds, tr) + (assigningSpace && taskIds.length > 1 ? (tr ? '\nGörevleri tek tek, ayrı Onay Kartlarıyla taşıyabilirim.' : '\nI can move tasks one at a time, with a separate Approval Card for each.') : '') }
+    const missing = !taskIds.length ? (tr
+      ? 'Eşleşen mevcut bir görev bulamadım. Yeni görev eklemek için “ekle” ile adını ve tarihini belirt veya değiştirmek istediğin mevcut görevi belirt.'
+      : 'I couldn’t find a matching existing task. To create one, say “add” with its name and date; otherwise identify the existing task you want to change.') : requestTarget(taskIds, tr)
+    return { state: { taskIds, clarification: { actionType, fields: rawFields, taskIds, snapshots: taskIds.map(id => getTask(id)!), explicitDuplicate, messageId: 0 } }, reply: missing + (assigningSpace && taskIds.length > 1 ? (tr ? '\nGörevleri tek tek, ayrı Onay Kartlarıyla taşıyabilirim.' : '\nI can move tasks one at a time, with a separate Approval Card for each.') : '') }
   }
   if (plan.kind === 'clarify' && Object.keys(rawFields).length === 0) {
     return { state: { taskIds, clarification: { actionType, fields: {}, taskIds, snapshots: taskIds.map(id => getTask(id)!), explicitDuplicate, messageId: 0 } },

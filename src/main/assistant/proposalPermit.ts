@@ -7,6 +7,8 @@ export interface ProposalScope {
   taskId: number | null
   fields: unknown
   explicitDuplicate: boolean
+  /** A draft revision permit is bound to one existing card and its patch. */
+  supersedesProposalId?: string
 }
 export type ProposalPermit = Readonly<{ sourceMessageId: number }>
 const permits = new WeakMap<ProposalPermit, string>()

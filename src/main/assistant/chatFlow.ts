@@ -3,9 +3,10 @@ import type { ChatCompletionMessage } from './deepseek'
 import { runToolLoop, type ModelTurn } from './toolLoop'
 import { executeTool, toOpenAITools } from './tools'
 import * as convos from './conversations'
-import { CONTEXT_TTL_MS, resolveActionFollowup, applyInterpretation, loadDialogue, parseInterpretation, saveDialogue, type DialogueState, type Interpretation } from './actionDialogue'
+import { CONTEXT_TTL_MS, resolveActionFollowup, applyInterpretation, loadDialogue, parseInterpretation, saveDialogue, type DialogueOutcome, type DialogueState, type Interpretation } from './actionDialogue'
 import { SPACE_COPY } from '../../shared/spaces'
 import { getApprovalHistory, type ProposalHistoryItem } from './approvals'
+import { resolvePendingCreateRevision } from './pendingCreate'
 import { awarenessPrompt } from './awareness'
 import { getEffectiveTimezone, getProfile } from '../db/profile'
 import { languageInstruction, resolveResponseLanguage } from './language'
@@ -65,12 +66,13 @@ Classify the LATEST user message:
 - approval_status: a question about whether an earlier proposal was approved, applied, rejected, failed or is still pending (including "Did you create Fitness?", "Is that still pending?", "I approved the card, is it done?"). Return only kind and language. Stored proposal states will answer, never conversational memory.
 - reference: a read-only question about a named task, e.g. "Donny didn't we put a time for isolation test?". target name must be a verbatim substring of the latest message. It establishes focus, not permission to change anything.
 - unsupported_recurring: a request to create or change a repeating schedule, including exclusions or skipped occurrences. "Add every Friday Mirabito Team A at 10:45 AM except this next Friday", "Add a weekly team meeting", "Her cuma 10:45'te Mirabito Team A ekle, bu cuma hariç" and "Her hafta toplantı ekle" use this route. Recurrence is NOT supported. Return ONLY kind and language: never flatten a series into one task, expand it into multiple tasks, or encode recurrence in notes/duplicateEvidence. A question ABOUT an existing recurring calendar event is still read-only information. A one-off task whose title mentions repetition is not itself a recurring schedule. A later explicit request for ONE dated occurrence can be a single-task action; a short confirmation cannot convert an unsupported series into one.
-- action: a request to create a Space, or a request/correction/slot answer to change ONE stored task. "Add a task to study for my quiz" / "Sınava çalışmak için bir görev ekle" create a task; "Make me a study guide" / "Çalışma rehberi hazırla" only generate content (information). "can ou fix that its at 3 pm", "I forgot to tell you the time, it's at 3 PM", "Actually, make it 4 PM" are updates to context with dueTime 15:00/16:00, not new tasks. Turkish "Saati 3 yapar mısın?" is an update; resolve AM/PM only when user context disambiguates, otherwise clarify. No action verb whitelist is required.
+- action: a request to create a Space, create ONE new task, or change ONE stored task. "Add a task to study for my quiz" / "Sınava çalışmak için bir görev ekle" create a task; "Make me a study guide" / "Çalışma rehberi hazırla" only generate content (information). Corrections such as "5 pm would be better donny", "can ou fix that its at 3 pm", "Actually, make it 4 PM" refine the active recorded intent. If context.clarification.actionType is create_task, return create_task with NO target and only newly supplied fields (e.g. dueTime 17:00); it is a draft, not an existing task needing an ID. Otherwise these are updates to an existing task. Turkish "Saati 3 yapar mısın?" follows the same rule; resolve AM/PM only when user context disambiguates, otherwise clarify. No action verb whitelist is required.
 - clarify: an action request needs confirmation of a specific interpretation, e.g. ambiguous AM/PM. Provide the proposed exact fields to ask about, never execute them. If you cannot propose a concrete value, use fields {} so the app asks for more detail.
 - confirm: a short confirmation such as "I confirm Donny", "yes", "do that", "onaylıyorum". Return ONLY kind and language; never invent action fields for a confirmation. The server will require an active recorded clarification.
 Existing tasks may come from ANY conversation. Choose target {kind:name,value:<verbatim name fragment>} for explicit names, {kind:id,value:<integer>,evidence:<verbatim id phrase>} for explicit IDs, {kind:selection,value:<1-based option>,evidence:<verbatim ordinal phrase>} for selecting a previous option, or {kind:context} for pronouns/implicit references. Never choose one of several context IDs yourself. The server resolves ambiguity.
 Assigning or moving EXISTING tasks into a Space is a supported update_task action, not Space editing or task creation. For "add my gym tasks to Fitness", use target {kind:name,value:"gym"}, spaceName:"Fitness", fields:{}; the server resolves both names and asks which task when several match. Never flatten multiple matches into one, silently bulk-update, or claim task editing is unsupported. Clarification selections such as bare task IDs, ordinals and “both” are resolved by the server against its recorded candidates. Never repeat spaceName from an older request when the latest message does not name it. For other follow-ups to selection, use target selection or context and fields:{} so the server retains the recorded destination. Multiple selected Space moves receive one separate Approval Card at a time; never execute them or propose bulk writes. For a new task in a named Space, use create_task with spaceName and title. Only use a numeric courseId when explicitly supplied, otherwise use spaceName; do not invent IDs. Removing a task's Space uses update_task fields.courseId:null. Imported tasks cannot be changed.
-Spaces are general-purpose organization (University, Work, Fitness, Personal Projects). A request to create a Space is actionType create_space, fields {name, color}, no target. Use the user-supplied name and a six-digit hex color (omit color when unspecified; the server applies ${SPACE_COPY.defaultColor}). Space editing/deletion is unsupported; never route it as a task action. Space creation still requires an Approval Card. Use actionType create_task only for requests for new tasks (no target); update_task for field changes; complete_task for completed/reopened with fields.completed. Never delete tasks. Use YYYY-MM-DD and HH:MM in the user's local timezone. A time alone does not authorize changing the date. Only include fields the user requested. For a slot answer to an unresolved clarification, emit an action with the same actionType, context target and newly supplied fields; the server merges recorded fields. Missing dates must be asked about, not invented.
+Spaces are general-purpose organization (University, Work, Fitness, Personal Projects). A request to create a Space is actionType create_space, fields {name, color}, no target. Use the user-supplied name and a six-digit hex color (omit color when unspecified; the server applies ${SPACE_COPY.defaultColor}). Space editing/deletion is unsupported; never route it as a task action. Space creation still requires an Approval Card. Use actionType create_task for new tasks and their pending corrections (no target); update_task for existing-task field changes; complete_task for completed/reopened with fields.completed. Never delete tasks. Use YYYY-MM-DD and HH:MM in the user's local timezone. A time alone does not authorize changing the date. Only include fields the user requested. For a slot answer to an unresolved clarification, emit an action with the same actionType and newly supplied fields; use a context target only for an existing-task action. The server merges recorded fields. Missing dates must be asked about, not invented.
+A complete new request such as "add LeetCode Friday 5pm" is create_task with no target, even after a failed clarification. A named restatement such as "leetCode 5pm friday" may refine a matching pending create. "Add it to calendar please" may continue a unique recorded create_task with fields:{}; it never grants external-calendar access or execution. If several tasks or interpretations are possible, clarify without choosing one. Explicit IDs or an explicit request to edit an existing task use the existing-task routes. For a create_task slot answer, NEVER emit a context target (targets apply only to existing tasks).
 Set duplicateEvidence ONLY for a deliberate request for another single task, never for a recurring series or casual "again"/thanks. Confirmation NEVER means approving a card. All mutations require a separate Approval Card click.`
 
 function approvalStatusReply(items: ProposalHistoryItem[], tr: boolean): string {
@@ -158,8 +160,17 @@ export async function runConversationTurn(opts: ConversationTurnOptions): Promis
   let next: DialogueState = { taskIds: state.taskIds }
   let reply: string | undefined
   let language: Interpretation['language'] = resolveResponseLanguage(profile, text)
+  const emitProposal = (outcome: DialogueOutcome): void => {
+    if (!outcome.proposal) return
+    // A synchronous Stop during card delivery must invalidate this new draft,
+    // including a replacement whose previous ID has already been retired.
+    if (outcome.proposal.actionType === 'create_task') saveDialogue(conversationId, next)
+    emit({ requestId, conversationId, type: 'proposal', proposal: outcome.proposal,
+      supersededProposal: outcome.supersededProposal })
+  }
   try {
-    const followup = resolveActionFollowup(conversationId, user.id, previous?.role === 'assistant' ? previous.id : undefined, text, state, language)
+    const followup = resolvePendingCreateRevision(conversationId, user.id, text, state, language, effectiveTimeZone) ??
+      resolveActionFollowup(conversationId, user.id, previous?.role === 'assistant' ? previous.id : undefined, text, state, language)
     let plan: Interpretation | undefined = followup ? { kind: 'none', language } : controlMessage(text)
     let invalidInterpretation = false
     if (!plan) {
@@ -192,7 +203,7 @@ export async function runConversationTurn(opts: ConversationTurnOptions): Promis
     if (followup) {
       next = followup.state
       reply = followup.reply
-      if (followup.proposal) emit({ requestId, conversationId, type: 'proposal', proposal: followup.proposal })
+      emitProposal(followup)
     } else if (plan.kind === 'approval_status') {
       if (state.spaceQueue) next.spaceQueue = state.spaceQueue
       reply = approvalStatusReply(getApprovalHistory({ conversationId, limit: 15 }), language === 'tr')
@@ -203,7 +214,7 @@ export async function runConversationTurn(opts: ConversationTurnOptions): Promis
       const outcome = applyInterpretation(conversationId, user.id, previous?.role === 'assistant' ? previous.id : undefined, text, plan, state)
       next = outcome.state
       reply = outcome.reply
-      if (outcome.proposal) emit({ requestId, conversationId, type: 'proposal', proposal: outcome.proposal })
+      emitProposal(outcome)
     }
     if (!reply) {
       // Tool/calendar/assistant text only reaches this read-only response phase.

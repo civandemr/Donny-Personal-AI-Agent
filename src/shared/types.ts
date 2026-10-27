@@ -212,7 +212,7 @@ export type ChatStreamEvent =
   | { requestId: string; conversationId: number; type: 'started' }
   | { requestId: string; conversationId: number; type: 'delta'; text: string }
   | { requestId: string; conversationId: number; type: 'tool'; name: string }
-  | { requestId: string; conversationId: number; type: 'proposal'; proposal: ApprovalProposal }
+  | { requestId: string; conversationId: number; type: 'proposal'; proposal: ApprovalProposal; supersededProposal?: ApprovalProposal }
   | { requestId: string; conversationId: number; type: 'done'; messageId: number; content: string }
   | { requestId: string; conversationId: number; type: 'error'; message: string; reason?: 'cancelled' | 'timeout' | 'superseded' }
 

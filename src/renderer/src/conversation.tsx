@@ -139,8 +139,9 @@ export function ConversationProvider({ children }: { children: ReactNode }): Rea
       } else if (event.type === 'proposal') {
         if (isActive) {
           setProposals((prev) => {
-            const others = prev.filter((p) => p.id !== event.proposal.id)
-            return [...others, event.proposal].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+            const updates = [event.proposal, ...(event.supersededProposal ? [event.supersededProposal] : [])]
+            const others = prev.filter((p) => !updates.some(update => update.id === p.id))
+            return [...others, ...updates].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
           })
         }
       } else if (event.type === 'done') {
